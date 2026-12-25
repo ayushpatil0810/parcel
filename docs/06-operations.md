@@ -42,6 +42,10 @@ The published API, API metrics, and database ports bind to the host loopback int
 
 The Compose credentials are development fixtures. For a deployment, configure managed secrets, restrict database and operations access, and put the API behind a TLS reverse proxy. Back up PostgreSQL with a compatible `pg_dump` before schema or version upgrades. Test the restore into a separate instance, then run the migration job before rolling out new API and worker binaries. The named volume survives `docker compose down`.
 
+### Failure drills
+
+Run `python scripts/compose_smoke.py` from a checkout with Docker Compose. The script creates a uniquely named Compose project and cleans up its disposable volume. It verifies two workers sharing jobs, timeout retries and dead-letter, expiry after killing a running worker, graceful drain, PostgreSQL outage readiness, persisted results after restart, and private metrics. The optional `delay_ms` field on `generate_report` is limited to ten seconds and lets the drill observe in-flight work.
+
 ## Health and logging
 Liveness indicates process running; readiness fails when DB unavailable, migrations incompatible, or draining. Use bounded DB checks. Worker readiness/liveness should reflect loop startup and draining; no dependence on instantaneous queue depth. Structured slog events: request accepted, job claimed, completed, failed, retry scheduled, lost lease, recovered, cancellation, shutdown. Log job id/type/queue, attempt, worker id, duration and correlation id where useful. Redact payload, token, credential and user-sensitive error text. No stack dumps containing secrets in API responses.
 

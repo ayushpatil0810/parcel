@@ -3,7 +3,7 @@
 Status: In progress.
 
 Current milestone: M5 — Operations and verification.
-Next action: make the scale, retry, crash recovery, drain, and database outage drills reproducible and verify the full workflow from a fresh clone.
+Next action: rerun the complete deployment and failure drills from a fresh local Git clone.
 Last verified: 2026-12-25.
 
 ## Milestones
@@ -39,6 +39,7 @@ Last verified: 2026-12-25.
 - M5 / Readiness and logs. Added schema-aware readiness, per-process operations listeners, worker drain readiness, and structured request logs with redacted inputs. Walkthrough in [learning/10-observability.md](learning/10-observability.md). Commit subject `feat(ops): add private readiness and structured request logs`.
 - M5 / Prometheus metrics. Added private scrape endpoints, fixed-label API and worker metrics, and designated API aggregate refreshes. Walkthrough in [learning/10-observability.md](learning/10-observability.md#scraping-metrics). Commit subject `feat(ops): expose bounded Prometheus metrics`.
 - M5 / Container deployment. Added a pinned multi-stage image, loopback health probes, a migration-first Compose stack, and Makefile development targets. Walkthrough in [learning/10-observability.md](learning/10-observability.md#starting-the-container-stack). Commit subject `feat(ops): package the non-root Compose stack`.
+- M5 / Deployment automation. Added isolated deployment and failure drills to the Compose CI job. Walkthrough in [learning/11-testing.md](learning/11-testing.md#deployment-checks). Commit subject `test(ops): automate Compose deployment and failure drills`.
 
 ## Verification log
 - Go module and configuration. `gofmt`, `go test ./internal/config`, `go build ./...`, `go test ./...`, `go vet ./...`, and `go test -race ./...` passed. The race run used w64devkit GCC because the default MinGW GCC lacks 64-bit support.
@@ -63,6 +64,7 @@ Last verified: 2026-12-25.
 - Readiness and logs. Unit checks verified that request logs redact headers, query values, keys, and payloads, and that drain clears worker readiness. `go test -count=1 -tags=integration ./internal/storage/postgres -run TestCheckSchema` verified incompatible schema and unavailable database handling. With a fresh database, the real API returned liveness HTTP 200 and readiness 503. After migrations, both API listeners and the registered worker returned readiness 200. Build, vet, unit, race, and tagged PostgreSQL race checks passed.
 - Prometheus metrics. `go test -race ./internal/observability -run TestMetrics` parsed the scrape with the Prometheus parser, checked fixed labels and sample values, and verified registry exposition. `go test -count=1 -tags=integration ./internal/storage/postgres -run TestBacklog` verified counts and oldest due age on PostgreSQL. Build, vet, unit, race, PostgreSQL race, and OpenAPI checks passed.
 - Container deployment. `docker compose config --quiet` and `docker compose up -d --build --wait --scale worker=2` passed for an isolated project. The migration exited zero before healthy API and worker checks. Image inspection returned UID and GID 65532. A quick-start job succeeded, two workers registered, and metrics were available on the private listener. Go build, vet, unit, race, PostgreSQL race, and `make fmt-check build` passed.
+- Deployment automation. `python scripts/compose_smoke.py` passed from the working tree. Two workers completed 12 jobs with one attempt each. A timed-out job retried and exhausted a two-attempt budget, another job recovered after a killed worker, and an active attempt finished during drain. PostgreSQL outage kept liveness 200, returned readiness and submission 503, and preserved completed data after restart. Private metrics and log redaction passed. Actionlint, OpenAPI validation, Compose config, and the full Go and PostgreSQL checks passed.
 
 ## Decisions / deviations
 - Initial choices: PostgreSQL coordination, trusted Go handlers, HTTP producers, at-least-once attempts, finite retry budgets, per-attempt fenced leases.

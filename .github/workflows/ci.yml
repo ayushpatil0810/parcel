@@ -13,7 +13,7 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: postgres:17.12-bookworm
+        image: postgres:17.12-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
         env:
           POSTGRES_USER: taskforge
           POSTGRES_PASSWORD: taskforge_local
@@ -55,3 +55,14 @@ jobs:
           go run ./cmd/migrate 2>&1 | tee "$RUNNER_TEMP/migrate-repeat.log"
           grep -Eq 'applied=0$' "$RUNNER_TEMP/migrate-repeat.log"
           TASKFORGE_TEST_DATABASE_URL="$DATABASE_URL" go test -race -count=1 -tags=integration ./...
+      - name: Validate OpenAPI
+        run: go run github.com/getkin/kin-openapi/cmd/validate@v0.154.0 docs/openapi.yaml
+  compose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - name: Verify container deployment and failure drills
+        run: python3 scripts/compose_smoke.py

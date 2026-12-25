@@ -14,3 +14,9 @@ go test -race ./...
 The race detector instruments memory accesses during tests and reports unsynchronized reads and writes. It complements the migration smoke check, which uses a real database and asserts that schema changes and version tracking survive a second command invocation.
 
 Run `go test ./...` for the unit checks. Follow the [PostgreSQL integration setup](../README.md#postgresql-integration-tests) and run `go test -race -count=1 -tags=integration ./...` to exercise real SQL and its constraints. The integration build tag excludes database fixtures from the ordinary unit suite. An explicitly requested integration run fails when its database URL is absent.
+
+## Deployment checks
+
+[scripts/compose_smoke.py](../scripts/compose_smoke.py) creates an isolated Compose project with two workers. It drives the public API while stopping and replacing service processes. Checks poll bounded conditions, such as a job becoming running before its worker is killed. The script checks that the replacement's attempt follows the expired one and that a graceful stop finishes a job in its original attempt.
+
+Run `python scripts/compose_smoke.py`. CI runs the script in its separate Compose job and validates OpenAPI in the Go verification job.
