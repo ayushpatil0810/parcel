@@ -14,3 +14,9 @@ SELECT ... FROM taskforge.jobs WHERE id = $1 FOR UPDATE
 Row locking serializes changes across worker and producer processes. A cancelled handler must cooperate with its context. Already committed effects outside the queue can persist.
 
 With the [integration database](../README.md#postgresql-integration-tests), run `go test -count=1 -tags=integration ./internal/storage/postgres -run TestCancel` to verify idempotence, stale acknowledgement fencing, and competing completion.
+
+## Replaying a dead-letter job
+
+[Store.Replay](../internal/storage/postgres/replay.go) copies payload and execution settings from a dead-letter row into a new pending job. PostgreSQL assigns the new ID, immediate schedule, and zero attempts. The new row links to the original using `replay_of`. A unique partial index on the original ID and replay key arbitrates concurrent requests. A separate statement reads the winner after a conflict and checks the replay fingerprint. The original job and its history stay available.
+
+Run `go test -count=1 -tags=integration ./internal/storage/postgres -run TestReplay`. It submits twenty concurrent replays and verifies that all receive one new ID and that the original enqueue key still resolves to the original job.

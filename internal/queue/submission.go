@@ -78,8 +78,8 @@ func (s Submission) Normalize() (NormalizedSubmission, error) {
 	}
 	if s.IdempotencyKey != nil {
 		key := *s.IdempotencyKey
-		if key == "" || !utf8.ValidString(key) || utf8.RuneCountInString(key) > 128 || strings.ContainsRune(key, 0) {
-			return NormalizedSubmission{}, fmt.Errorf("%w: idempotency_key must contain 1 to 128 valid characters", ErrInvalid)
+		if err := ValidateIdempotencyKey(key); err != nil {
+			return NormalizedSubmission{}, err
 		}
 		normalized.IdempotencyKey = &key
 	}
@@ -97,6 +97,14 @@ func (s Submission) Normalize() (NormalizedSubmission, error) {
 	}
 	normalized.Payload = payload
 	return normalized, nil
+}
+
+// ValidateIdempotencyKey checks a supplied submission or replay key.
+func ValidateIdempotencyKey(key string) error {
+	if key == "" || !utf8.ValidString(key) || utf8.RuneCountInString(key) > 128 || strings.ContainsRune(key, 0) {
+		return fmt.Errorf("%w: idempotency_key must contain 1 to 128 valid characters", ErrInvalid)
+	}
+	return nil
 }
 
 // Fingerprint returns the stable SHA-256 digest of a normalized submission.
