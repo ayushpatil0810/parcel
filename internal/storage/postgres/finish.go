@@ -18,15 +18,7 @@ func (s *Store) Finish(ctx context.Context, id string, owner queue.Owner, output
 	if err != nil {
 		return queue.Job{}, err
 	}
-	jobID, err := parseID(id, "job id")
-	if err != nil {
-		return queue.Job{}, err
-	}
-	worker, err := parseID(owner.WorkerID, "worker id")
-	if err != nil {
-		return queue.Job{}, err
-	}
-	token, err := parseID(owner.Token, "lease token")
+	key, err := parseLeaseKey(id, owner)
 	if err != nil {
 		return queue.Job{}, err
 	}
@@ -39,16 +31,8 @@ func (s *Store) Finish(ctx context.Context, id string, owner queue.Owner, output
 	defer cancel()
 	var finished queue.Job
 	err = pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
-		// Check expiry in a new statement after any wait for the row lock.
-		var locked bool
-		err := tx.QueryRow(ctx, `SELECT true FROM taskforge.jobs
-			WHERE id = $1 AND status = 'running' AND worker_id = $2 AND lease_token = $3
-			FOR UPDATE`, jobID, worker, token).Scan(&locked)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return queue.ErrLostLease
-		}
-		if err != nil {
-			return fmt.Errorf("lock running job: %w", err)
+		if err := lockRunningJob(ctx, tx, key); err != nil {
+			return err
 		}
 
 		job, err := scanJob(tx.QueryRow(ctx, `
@@ -60,7 +44,7 @@ func (s *Store) Finish(ctx context.Context, id string, owner queue.Owner, output
 				completed_at = statement_timestamp(), updated_at = statement_timestamp()
 			WHERE j.id = $1 AND j.status = 'running' AND j.worker_id = $2 AND j.lease_token = $3
 				AND j.lease_expires_at > statement_timestamp()
-			RETURNING `+jobColumns+jobContent, jobID, worker, token, status, output.Result, output.ErrorSummary), true)
+			RETURNING `+jobColumns+jobContent, key.job, key.worker, key.token, status, output.Result, output.ErrorSummary), true)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return queue.ErrLostLease
 		}
@@ -76,7 +60,7 @@ func (s *Store) Finish(ctx context.Context, id string, owner queue.Owner, output
 			SET outcome = $5, finished_at = $6, error_summary = $7
 			WHERE job_id = $1 AND worker_id = $2 AND lease_token = $3
 				AND attempt_number = $4 AND outcome = 'running'`,
-			jobID, worker, token, job.Attempts, job.Status, job.CompletedAt, job.LastError)
+			key.job, key.worker, key.token, job.Attempts, job.Status, job.CompletedAt, job.LastError)
 		if err != nil {
 			return fmt.Errorf("close running attempt: %w", err)
 		}

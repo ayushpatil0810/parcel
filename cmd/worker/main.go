@@ -74,7 +74,8 @@ func run(ctx context.Context, logger *slog.Logger) error {
 
 	options := worker.Options{
 		ID: id.String(), Queues: settings.Queues, Concurrency: settings.Concurrency,
-		LeaseTTL: settings.LeaseTTL, PollInterval: settings.PollInterval,
+		LeaseTTL: settings.LeaseTTL, RenewInterval: settings.RenewInterval,
+		QueryTimeout: db.QueryTimeout, PollInterval: settings.PollInterval,
 		DrainGrace: settings.DrainGrace, CleanupTimeout: settings.CleanupTimeout,
 	}
 	runtime, err := worker.New(options, postgres.New(pool, db.QueryTimeout), registry, logger)

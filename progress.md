@@ -3,7 +3,7 @@
 Status: In progress.
 
 Current milestone: M3 — Reliability.
-Next action: renew live leases, detect ownership loss, and cancel handlers that lose their lease.
+Next action: implement capped, jittered retries and distinguish terminal handler failures.
 Last verified: 2026-12-25.
 
 ## Milestones
@@ -26,6 +26,7 @@ Last verified: 2026-12-25.
 - M1 / Fenced completion. A live worker and token can complete or dead-letter a job. Job and attempt completion share a transaction. Walkthrough in [learning/03-atomic-claim.md](learning/03-atomic-claim.md#finishing-under-a-lease). Commit subject `feat(storage): finalize jobs with lease fencing`.
 - M2 / Worker slots and shutdown. Added a registry, fixed claim loops, handler deadlines, panic recovery, bounded polling, graceful drain, and hard cleanup timeout. Walkthroughs in [learning/04-worker-pool.md](learning/04-worker-pool.md) and [learning/09-shutdown.md](learning/09-shutdown.md). Commit subject `feat(worker): run fixed execution slots with bounded shutdown`.
 - M2 / Runnable worker. `cmd/worker` wires environment settings, a bounded pool, a fresh worker ID, a trusted `noop` handler, structured logs, and process signals. The README includes the local demonstration. Commit subject `feat(worker): add runnable PostgreSQL worker command`.
+- M3 / Lease renewal. Renewals are fenced using PostgreSQL time after locking. Workers retry transient renewal errors within a conservative elapsed-time deadline and cancel handlers on lost ownership or persisted cancellation requests. Walkthrough in [learning/05-leases-recovery.md](learning/05-leases-recovery.md). Commit subject `feat(worker): renew and monitor running leases`.
 
 ## Verification log
 - Go module and configuration. `gofmt`, `go test ./internal/config`, `go build ./...`, `go test ./...`, `go vet ./...`, and `go test -race ./...` passed. The race run used w64devkit GCC because the default MinGW GCC lacks 64-bit support.
@@ -37,6 +38,7 @@ Last verified: 2026-12-25.
 - Fenced completion. `go test -count=3 -tags=integration ./internal/storage/postgres -run TestFinish` passed. The store rejected wrong workers, tokens, and expired ownership. Success and terminal failure closed their attempts, and an injected history update failure rolled back the job update. Build, vet, unit, race, and tagged PostgreSQL race checks passed. On a fresh database `go run ./cmd/migrate` applied both versions. A disposable client enqueued, claimed, and completed one job. After `docker compose restart postgres` and a health wait, a separate client read back the same succeeded job, result, and one succeeded attempt.
 - Worker runtime. `go test -count=3 ./internal/worker` passed the slot-bound, timeout, panic, redaction, and shutdown checks. Build, vet, unit, race, and tagged PostgreSQL race checks passed.
 - Worker command. `go build -o ./bin/taskforge-worker.exe ./cmd/worker` and `go run ./cmd/migrate` passed. Two independently started worker binaries with one slot each shared a fresh database and completed 120 jobs. PostgreSQL recorded 120 successful results, 120 succeeded attempt rows, and two distinct process IDs. All jobs used one attempt. Build, vet, unit, race, and tagged PostgreSQL race checks passed.
+- Lease renewal. `go test -count=3 ./internal/worker -run 'TestLeaseLoss|TestRenewal'` and `go test -count=3 -tags=integration ./internal/storage/postgres -run 'TestRenew|TestFinish'` passed. They covered transient errors, handler cancellation, expiry, stale tokens, and cancellation observation. Full build, vet, unit, race, and tagged PostgreSQL race checks passed.
 
 ## Decisions / deviations
 - Initial choices: PostgreSQL coordination, trusted Go handlers, HTTP producers, at-least-once attempts, finite retry budgets, per-attempt fenced leases.
@@ -46,7 +48,7 @@ Last verified: 2026-12-25.
 
 ## Blockers / known limitations
 - The workflow has been validated locally. No hosted CI run exists for the local Git repository.
-- Until M3 adds renewal and retry scheduling, the worker reserves cleanup time within the original lease and records handler failure as terminal.
+- Retry scheduling and expired lease recovery are pending. The worker currently records handler failure as terminal.
 - Design limitations: possible duplicate external effects, single database failure domain, cooperative cancellation and strict-priority starvation.
 - Optional SDKs, dashboard, distributed quotas/fairness, Redis and tracing deferred.
 

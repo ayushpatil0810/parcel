@@ -9,7 +9,7 @@ import (
 func TestLoadWorker(t *testing.T) {
 	defaults, err := LoadWorker(func(string) (string, bool) { return "", false })
 	if err != nil || !slices.Equal(defaults.Queues, []string{"default"}) ||
-		defaults.Concurrency != 8 || defaults.LeaseTTL != 30*time.Second ||
+		defaults.Concurrency != 8 || defaults.LeaseTTL != 30*time.Second || defaults.RenewInterval != 10*time.Second ||
 		defaults.PollInterval != 250*time.Millisecond || defaults.DrainGrace != 30*time.Second ||
 		defaults.CleanupTimeout != 5*time.Second {
 		t.Fatalf("unexpected worker defaults: %+v, error=%v", defaults, err)

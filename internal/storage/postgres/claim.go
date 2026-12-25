@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"taskforge/internal/queue"
 )
@@ -66,11 +65,4 @@ func (s *Store) Claim(ctx context.Context, queues []string, workerID string, ttl
 		return queue.Job{}, false, fmt.Errorf("claim due job: %w", err)
 	}
 	return job, true, nil
-}
-
-func leaseInterval(ttl time.Duration) (pgtype.Interval, error) {
-	if ttl < time.Microsecond || ttl > time.Hour {
-		return pgtype.Interval{}, fmt.Errorf("%w: lease duration must be between 1 microsecond and 1 hour", queue.ErrInvalid)
-	}
-	return pgtype.Interval{Microseconds: ttl.Microseconds(), Valid: true}, nil
 }

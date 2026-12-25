@@ -14,6 +14,7 @@ type Worker struct {
 	Queues         []string
 	Concurrency    int
 	LeaseTTL       time.Duration
+	RenewInterval  time.Duration
 	PollInterval   time.Duration
 	DrainGrace     time.Duration
 	CleanupTimeout time.Duration
@@ -23,7 +24,7 @@ type Worker struct {
 func LoadWorker(lookup func(string) (string, bool)) (Worker, error) {
 	cfg := Worker{
 		Queues: []string{queue.DefaultQueue}, Concurrency: 8,
-		LeaseTTL: 30 * time.Second, PollInterval: 250 * time.Millisecond,
+		LeaseTTL: 30 * time.Second, RenewInterval: 10 * time.Second, PollInterval: 250 * time.Millisecond,
 		DrainGrace: 30 * time.Second, CleanupTimeout: 5 * time.Second,
 	}
 	if value, ok := lookup("WORKER_QUEUES"); ok {
@@ -44,6 +45,7 @@ func LoadWorker(lookup func(string) (string, bool)) (Worker, error) {
 		target *time.Duration
 	}{
 		{"LEASE_TTL", &cfg.LeaseTTL},
+		{"LEASE_RENEW_INTERVAL", &cfg.RenewInterval},
 		{"POLL_INTERVAL", &cfg.PollInterval},
 		{"SHUTDOWN_GRACE", &cfg.DrainGrace},
 		{"SHUTDOWN_CLEANUP", &cfg.CleanupTimeout},

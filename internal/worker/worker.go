@@ -10,6 +10,7 @@ import (
 	"math/rand/v2"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"taskforge/internal/queue"
@@ -25,6 +26,7 @@ const maxPollBackoff = 5 * time.Second
 // Store is the persistence boundary for the execution loop.
 type Store interface {
 	Claim(ctx context.Context, queues []string, workerID string, ttl time.Duration) (queue.Job, bool, error)
+	Renew(ctx context.Context, id string, owner queue.Owner, ttl time.Duration) (bool, error)
 	Finish(ctx context.Context, id string, owner queue.Owner, output queue.Completion) (queue.Job, error)
 }
 
@@ -34,6 +36,8 @@ type Options struct {
 	Queues         []string
 	Concurrency    int
 	LeaseTTL       time.Duration
+	RenewInterval  time.Duration
+	QueryTimeout   time.Duration
 	PollInterval   time.Duration
 	DrainGrace     time.Duration
 	CleanupTimeout time.Duration
@@ -60,8 +64,12 @@ func New(options Options, store Store, registry Registry, logger *slog.Logger) (
 		return nil, errors.New("worker concurrency must be between 1 and 256")
 	case len(options.Queues) == 0 || len(options.Queues) > 64:
 		return nil, errors.New("worker must select between 1 and 64 queues")
-	case options.LeaseTTL <= options.CleanupTimeout || options.LeaseTTL > time.Hour:
-		return nil, errors.New("worker lease TTL must exceed cleanup time and be at most one hour")
+	case options.LeaseTTL <= 0 || options.LeaseTTL > time.Hour:
+		return nil, errors.New("worker lease TTL must be positive and at most one hour")
+	case options.RenewInterval < 10*time.Millisecond || options.RenewInterval >= options.LeaseTTL/2:
+		return nil, errors.New("worker renewal interval must be at least 10 milliseconds and below half the lease TTL")
+	case options.QueryTimeout <= 0 || options.QueryTimeout >= options.RenewInterval:
+		return nil, errors.New("database query timeout must be positive and shorter than the renewal interval")
 	case options.PollInterval < 10*time.Millisecond || options.PollInterval > maxPollBackoff:
 		return nil, errors.New("worker poll interval must be between 10 milliseconds and five seconds")
 	case options.DrainGrace <= 0 || options.DrainGrace > time.Hour:
@@ -163,20 +171,34 @@ func (w *Worker) execute(activeCtx context.Context, job queue.Job, leaseDeadline
 	}
 	started := time.Now()
 	log.Info("job claimed")
-	handlerDeadline := leaseDeadline.Add(-w.options.CleanupTimeout)
-	if timeout := started.Add(time.Duration(job.TimeoutSeconds) * time.Second); timeout.Before(handlerDeadline) {
-		handlerDeadline = timeout
-	}
-
-	handlerCtx, cancelHandler := context.WithDeadline(activeCtx, handlerDeadline)
+	handlerCtx, cancelHandler := context.WithTimeout(activeCtx, time.Duration(job.TimeoutSeconds)*time.Second)
+	var safeUntil atomic.Pointer[time.Time]
+	safeUntil.Store(&leaseDeadline)
+	var finalizing atomic.Bool
+	renewCtx, stopRenew := context.WithCancel(context.WithoutCancel(activeCtx))
+	renewalDone := make(chan struct{})
+	go func() {
+		defer close(renewalDone)
+		w.keepLease(renewCtx, job, &safeUntil, &finalizing, cancelHandler, log)
+	}()
+	defer func() {
+		stopRenew()
+		<-renewalDone
+	}()
 	output := w.runHandler(handlerCtx, job)
 	cancelHandler()
 
 	// The handler's deadline must not cancel its database cleanup.
-	finishDeadline := time.Now().Add(w.options.CleanupTimeout)
-	if leaseDeadline.Before(finishDeadline) {
-		finishDeadline = leaseDeadline
+	finalizing.Store(true)
+	leaseLimit := safeUntil.Load()
+	if leaseLimit == nil {
+		return true
 	}
+	if !time.Now().Before(*leaseLimit) {
+		log.Warn("job lease no longer confirmed")
+		return true
+	}
+	finishDeadline := minTime(time.Now().Add(w.options.CleanupTimeout), *leaseLimit)
 	finishCtx, cancelFinish := context.WithDeadline(context.WithoutCancel(activeCtx), finishDeadline)
 	defer cancelFinish()
 	finished, err := w.store.Finish(finishCtx, job.ID, job.Lease.Owner, output)
@@ -232,7 +254,11 @@ func invokeHandler(ctx context.Context, job queue.Job, handler Handler) (_ json.
 
 func waitForPoll(ctx context.Context, period time.Duration) bool {
 	half := period / 2
-	timer := time.NewTimer(half + rand.N(period-half+1))
+	return waitFor(ctx, half+rand.N(period-half+1))
+}
+
+func waitFor(ctx context.Context, delay time.Duration) bool {
+	timer := time.NewTimer(delay)
 	defer timer.Stop()
 	select {
 	case <-ctx.Done():
@@ -240,4 +266,11 @@ func waitForPoll(ctx context.Context, period time.Duration) bool {
 	case <-timer.C:
 		return true
 	}
+}
+
+func minTime(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
+	}
+	return b
 }

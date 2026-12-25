@@ -4,7 +4,7 @@
 
 1. `Run` sends the caller's context to every slot's claim loop.
 2. When the caller cancels, slots stop polling. A separate active context lets known claims finish during the grace period.
-3. At the end of grace, the worker cancels active handler contexts. Finalization uses its own bounded context so it can still commit a fenced failure after cancellation.
+3. At the end of grace, the worker cancels active handler contexts. Renewals continue through finalization. The finalization context has its own deadline so it can still commit a fenced failure after handler cancellation.
 4. If a handler is still running at the end of cleanup, `Run` returns `ErrShutdownDeadline` for the command to exit.
 
 ```go

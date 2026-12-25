@@ -181,6 +181,7 @@ func TestRunBoundsShutdownForUncooperativeHandler(t *testing.T) {
 
 type testStore struct {
 	claim  func(context.Context) (queue.Job, bool, error)
+	renew  func(context.Context) (bool, error)
 	finish func(context.Context, queue.Completion) (queue.Job, error)
 }
 
@@ -192,10 +193,18 @@ func (s testStore) Finish(ctx context.Context, _ string, _ queue.Owner, output q
 	return s.finish(ctx, output)
 }
 
+func (s testStore) Renew(ctx context.Context, _ string, _ queue.Owner, _ time.Duration) (bool, error) {
+	if s.renew == nil {
+		return false, nil
+	}
+	return s.renew(ctx)
+}
+
 func defaultTestOptions() Options {
 	return Options{
 		ID: "test-worker", Queues: []string{"default"}, Concurrency: 1,
-		LeaseTTL: 10 * time.Second, PollInterval: 20 * time.Millisecond,
+		LeaseTTL: 10 * time.Second, RenewInterval: 3 * time.Second,
+		QueryTimeout: 100 * time.Millisecond, PollInterval: 20 * time.Millisecond,
 		DrainGrace: time.Second, CleanupTimeout: time.Second,
 	}
 }

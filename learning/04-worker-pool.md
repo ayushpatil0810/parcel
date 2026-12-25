@@ -4,7 +4,7 @@
 
 1. `Worker.Run` starts exactly the configured number of slot goroutines.
 2. Each slot claims one due job when idle. Empty polls wait with jitter. Database failures use bounded backoff.
-3. `Worker.execute` runs the registered handler with a deadline. It accounts for time spent claiming and reserves time to finalize before the lease expires.
+3. `Worker.execute` runs the handler under its job deadline. A separate renewal loop tracks ownership and cancels the handler if its lease is lost.
 4. The slot attempts fenced finalization before polling again.
 
 ```go
