@@ -30,6 +30,13 @@ type Store interface {
 	ListWorkers(context.Context, *queue.TimeCursor, int, time.Duration) ([]queue.WorkerInfo, *queue.TimeCursor, error)
 }
 
+// Observer records bounded request and submission metrics.
+type Observer interface {
+	Request(route, method string, status int, elapsed time.Duration)
+	Enqueued()
+	DatabaseError()
+}
+
 // Options configures authentication, readiness, and request deadlines.
 type Options struct {
 	Token            string
@@ -37,6 +44,7 @@ type Options struct {
 	RequestTimeout   time.Duration
 	Readiness        func(context.Context) error
 	WorkerStaleAfter time.Duration
+	Observer         Observer
 }
 
 // Server routes authenticated HTTP requests to the durable queue.
@@ -94,6 +102,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		s.logger.Info("HTTP request", "request_id", requestID, "route", route, "method", method,
 			"status", response.status, "duration", time.Since(started))
+		if s.options.Observer != nil {
+			s.options.Observer.Request(route, method, response.status, time.Since(started))
+		}
 	}()
 	w = response
 	if strings.HasPrefix(r.URL.Path, "/api/v1/") && !s.options.Insecure && !s.authorized(r) {

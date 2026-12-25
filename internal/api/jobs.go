@@ -106,6 +106,9 @@ func (s *Server) writeSubmission(w http.ResponseWriter, job queue.Job, created b
 	if created {
 		status = http.StatusCreated
 		w.Header().Set("Location", "/api/v1/jobs/"+job.ID)
+		if s.options.Observer != nil {
+			s.options.Observer.Enqueued()
+		}
 	}
 	s.writeJSON(w, status, jobDetail{jobView: viewJob(job), Result: job.Result})
 }

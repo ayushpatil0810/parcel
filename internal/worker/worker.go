@@ -33,6 +33,16 @@ type Store interface {
 	Heartbeat(ctx context.Context, id string, queues []string, concurrency int) error
 }
 
+// Observer records worker execution and storage outcomes.
+type Observer interface {
+	AttemptStarted(wait time.Duration)
+	AttemptStopped()
+	AttemptFinished(outcome queue.AttemptOutcome, elapsed time.Duration)
+	DatabaseError()
+	LeaseLost()
+	Recovered(count int)
+}
+
 // Options configures worker identity, concurrency, and local deadlines.
 type Options struct {
 	ID                string
@@ -47,6 +57,7 @@ type Options struct {
 	DrainGrace        time.Duration
 	CleanupTimeout    time.Duration
 	RetryPolicy       retry.Policy
+	Observer          Observer
 }
 
 // Worker runs one claim and execution loop per configured slot.
@@ -167,6 +178,7 @@ func (w *Worker) heartbeat(ctx context.Context) error {
 func (w *Worker) reportLiveness(ctx context.Context) {
 	for waitFor(ctx, w.options.HeartbeatInterval) {
 		if err := w.heartbeat(ctx); err != nil && ctx.Err() == nil {
+			w.recordDatabaseError()
 			w.logger.Warn("worker heartbeat failed")
 		}
 	}
@@ -183,6 +195,7 @@ func (w *Worker) runSlot(claimCtx, activeCtx context.Context) {
 				return
 			}
 			w.logger.Warn("claim failed")
+			w.recordDatabaseError()
 			if !waitForPoll(claimCtx, backoff) {
 				return
 			}
@@ -212,6 +225,10 @@ func (w *Worker) execute(activeCtx context.Context, job queue.Job, leaseDeadline
 		return false
 	}
 	started := time.Now()
+	if w.options.Observer != nil {
+		w.options.Observer.AttemptStarted(max(0, job.UpdatedAt.Sub(job.RunAt)))
+		defer w.options.Observer.AttemptStopped()
+	}
 	log.Info("job claimed")
 	handlerCtx, cancelHandler := context.WithTimeout(activeCtx, time.Duration(job.TimeoutSeconds)*time.Second)
 	var safeUntil atomic.Pointer[time.Time]
@@ -234,10 +251,12 @@ func (w *Worker) execute(activeCtx context.Context, job queue.Job, leaseDeadline
 	finalizing.Store(true)
 	leaseLimit := safeUntil.Load()
 	if leaseLimit == nil {
+		w.recordLeaseLoss()
 		return true
 	}
 	if !time.Now().Before(*leaseLimit) {
 		log.Warn("job lease no longer confirmed")
+		w.recordLeaseLoss()
 		return true
 	}
 	finishDeadline := minTime(time.Now().Add(w.options.CleanupTimeout), *leaseLimit)
@@ -252,13 +271,35 @@ func (w *Worker) execute(activeCtx context.Context, job queue.Job, leaseDeadline
 	switch {
 	case errors.Is(err, queue.ErrLostLease):
 		log.Warn("job lease lost")
+		w.recordLeaseLoss()
 	case err != nil:
 		log.Error("job finalization failed")
+		w.recordDatabaseError()
 		return false
 	default:
-		log.Info("job finished", "status", finished.Status, "duration", time.Since(started))
+		duration := time.Since(started)
+		log.Info("job finished", "status", finished.Status, "duration", duration)
+		if w.options.Observer != nil {
+			outcome := queue.AttemptOutcome(finished.Status)
+			if finished.Status == queue.Pending {
+				outcome = queue.AttemptRetry
+			}
+			w.options.Observer.AttemptFinished(outcome, duration)
+		}
 	}
 	return true
+}
+
+func (w *Worker) recordDatabaseError() {
+	if w.options.Observer != nil {
+		w.options.Observer.DatabaseError()
+	}
+}
+
+func (w *Worker) recordLeaseLoss() {
+	if w.options.Observer != nil {
+		w.options.Observer.LeaseLost()
+	}
 }
 
 func (w *Worker) runHandler(ctx context.Context, job queue.Job) queue.Completion {

@@ -64,6 +64,12 @@ type QueueStats struct {
 	OldestDueJobAgeSeconds float64
 }
 
+// Backlog contains database-wide counts for one metrics refresh.
+type Backlog struct {
+	Counts              map[Status]int64
+	OldestDueAgeSeconds float64
+}
+
 // WorkerInfo describes a process registration and its derived liveness.
 type WorkerInfo struct {
 	ID          string

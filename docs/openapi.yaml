@@ -191,6 +191,20 @@ paths:
         '401': {$ref: '#/components/responses/Error'}
         '500': {$ref: '#/components/responses/Error'}
         '503': {$ref: '#/components/responses/Error'}
+  /metrics:
+    get:
+      operationId: scrapeMetrics
+      description: Available on the private operations listener
+      servers:
+        - {url: 'http://127.0.0.1:9090', description: Default API operations listener}
+        - {url: 'http://127.0.0.1:9091', description: Default worker operations listener}
+      security: []
+      responses:
+        '200':
+          description: Prometheus text exposition
+          content:
+            text/plain:
+              schema: {type: string}
 components:
   headers:
     RequestID:

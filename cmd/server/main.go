@@ -58,6 +58,19 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	}
 	defer pool.Close()
 	store := postgres.New(pool, db.QueryTimeout)
+	metrics := observability.NewMetrics(0, settings.AggregateMetrics)
+	if settings.AggregateMetrics {
+		refreshCtx, stopRefresh := context.WithCancel(ctx)
+		refreshDone := make(chan struct{})
+		go func() {
+			defer close(refreshDone)
+			metrics.RefreshQueues(refreshCtx, store.Backlog, logger)
+		}()
+		defer func() {
+			stopRefresh()
+			<-refreshDone
+		}()
+	}
 	ready := func(requestCtx context.Context) error {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -68,11 +81,14 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		Token: settings.Token, Insecure: settings.Insecure, RequestTimeout: settings.RequestTimeout,
 		WorkerStaleAfter: settings.WorkerStaleAfter,
 		Readiness:        ready,
+		Observer:         metrics,
 	}, logger)
 	if err != nil {
 		return err
 	}
-	ops, err := observability.Listen(ctx, opsAddr, observability.HealthRoutes(ready, logger), logger)
+	opsRoutes := observability.HealthRoutes(ready, logger)
+	opsRoutes.Handle("GET /metrics", metrics.Handler())
+	ops, err := observability.Listen(ctx, opsAddr, opsRoutes, logger)
 	if err != nil {
 		return err
 	}

@@ -54,6 +54,9 @@ func (s *Server) storeError(w http.ResponseWriter, err error) {
 	case errors.Is(err, queue.ErrInvalidTransition):
 		s.writeError(w, http.StatusConflict, "invalid_transition", "job state does not allow this operation")
 	case errors.Is(err, queue.ErrUnavailable), errors.Is(err, context.DeadlineExceeded):
+		if s.options.Observer != nil {
+			s.options.Observer.DatabaseError()
+		}
 		s.writeError(w, http.StatusServiceUnavailable, "unavailable", "queue storage is temporarily unavailable")
 	default:
 		s.logger.Error("queue request failed", "request_id", w.Header().Get(requestIDHeader))

@@ -14,3 +14,9 @@ return store.CheckSchema(requestCtx, migrations.SchemaVersion)
 The version query serves as a bounded connectivity check. It also detects stale schemas that would reject ordinary database operations. When no database is reachable or the schema version differs, the process can remain live while readiness responds with HTTP 503.
 
 Run `go test ./internal/api -run TestHTTPLogs` to check request log redaction. With the [integration database](../README.md#postgresql-integration-tests), run `go test -count=1 -tags=integration ./internal/storage/postgres -run TestCheckSchema`.
+
+## Scraping metrics
+
+[observability.Metrics](../internal/observability/metrics.go) exposes a separate Prometheus registry for each process. API route labels come from registered patterns. Worker labels describe fixed attempt outcomes. [Store.Backlog](../internal/storage/postgres/backlog.go) loads status counts and oldest due age for a designated API replica. The refresh loop updates the cached gauges every 15 seconds, while scrapes read the registry directly.
+
+Run `go test ./internal/observability -run TestMetrics` to check sample values, labels, and the private scrape handler.

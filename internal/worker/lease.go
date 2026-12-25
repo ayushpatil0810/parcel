@@ -41,6 +41,7 @@ func (w *Worker) keepLease(
 			break
 		}
 		if err != nil {
+			w.recordDatabaseError()
 			if delay == w.options.RenewInterval {
 				log.Warn("job lease renewal failed")
 			}
@@ -69,8 +70,12 @@ func (w *Worker) sweepLeases(ctx context.Context) {
 		switch {
 		case err != nil && ctx.Err() == nil:
 			w.logger.Warn("lease recovery failed")
+			w.recordDatabaseError()
 		case count > 0:
 			w.logger.Info("expired jobs recovered", "count", count)
+			if w.options.Observer != nil {
+				w.options.Observer.Recovered(count)
+			}
 		}
 		if !waitFor(ctx, w.options.RecoveryInterval) {
 			return

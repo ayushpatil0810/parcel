@@ -77,6 +77,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		}
 	}()
 
+	metrics := observability.NewMetrics(settings.Concurrency, false)
 	options := worker.Options{
 		ID: id.String(), Queues: settings.Queues, Concurrency: settings.Concurrency,
 		LeaseTTL: settings.LeaseTTL, RenewInterval: settings.RenewInterval,
@@ -85,6 +86,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		QueryTimeout:      db.QueryTimeout, PollInterval: settings.PollInterval,
 		DrainGrace: settings.DrainGrace, CleanupTimeout: settings.CleanupTimeout,
 		RetryPolicy: retry.Policy{Base: settings.RetryBase, Cap: settings.RetryCap},
+		Observer:    metrics,
 	}
 	store := postgres.New(pool, db.QueryTimeout)
 	runtime, err := worker.New(options, store, registry, logger)
@@ -104,7 +106,9 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		}
 		return store.CheckSchema(requestCtx, migrations.SchemaVersion)
 	}
-	ops, err := observability.Listen(ctx, opsAddr, observability.HealthRoutes(ready, logger), logger)
+	opsRoutes := observability.HealthRoutes(ready, logger)
+	opsRoutes.Handle("GET /metrics", metrics.Handler())
+	ops, err := observability.Listen(ctx, opsAddr, opsRoutes, logger)
 	if err != nil {
 		return err
 	}

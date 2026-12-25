@@ -23,6 +23,7 @@ Use environment variables parsed into typed structs; validate before starting. D
 | RETRY_BASE / RETRY_CAP | 1s / 5m |
 | SHUTDOWN_GRACE / SHUTDOWN_CLEANUP | 30s / 5s |
 | LOG_LEVEL | info |
+| METRICS_DB_AGGREGATES | true on the designated API process |
 
 Choose concrete dependency versions supported in the environment; pin them in go.mod, go.sum, Docker images and CI. Document exact tooling and migration command in README. Do not assume all developers have extra generators installed.
 
@@ -44,6 +45,10 @@ Use Prometheus naming conventions and units. Expose on private ops listener, not
 - taskforge_queue_jobs{status} and taskforge_oldest_due_job_age_seconds from bounded periodic aggregate queries (single designated API scrape or dedupe identical DB-backed gauges across replicas)
 - DB errors and poll errors counters; worker/DB connection stats if practical.
 Never use job UUID, arbitrary queue/type, token or raw URL as metric labels. Only allow bounded configured queue/type labels if explicitly justified. Distinguish attempt count from unique jobs. Document histogram buckets and dashboard queries. Avoid querying large tables directly on every scrape; cache aggregates with refresh age and errors.
+
+Scrape the private `/metrics` listeners. The API labels request durations with registered route templates, `GET`, `POST`, or `OTHER`, and HTTP status class. Worker attempt outcomes and queue states use the fixed state enumerations. Histograms report seconds. Attempt and queue wait buckets run from 1 ms to 60 s. HTTP request buckets run from 1 ms to 15 s.
+
+Keep `METRICS_DB_AGGREGATES=true` on one API replica. Database aggregates refresh every 15 seconds. Inspect `time() - taskforge_queue_refresh_timestamp_seconds` for snapshot age. To track processing separately from backlog, use `rate(taskforge_job_attempts_total[5m])` and `taskforge_oldest_due_job_age_seconds`.
 
 ## Operational runbook
 Backlog: compare due pending age, worker utilization, DB pool and retry metrics; scale workers only if DB has capacity. Crash: leases expire then sweep recovers; inspect attempt history. Dead-letter: inspect safely, resolve root cause, replay with new job ID/idempotency key. DB outage: readiness 503, stop accepting work, workers back off; after recovery verify pending/recovery counts. Never manually edit lease rows while workers run without a documented repair procedure. Graceful deploy: stop claims, drain, respect orchestrator timeout > shutdown bounds. For malicious/untrusted traffic, require TLS, authentication, private network and external rate limit; review threat model before public hosting.

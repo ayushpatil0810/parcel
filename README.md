@@ -77,7 +77,7 @@ python examples/submit.py local-report-py
 
 Use the same key when repeating a request after a transient failure. The examples report an idempotency conflict if the key belongs to different input. Inspect the new job to see the report result `{"report_id":"sample","count":3,"total":16}`.
 
-The API and worker have private operations listeners at `127.0.0.1:9090` and `127.0.0.1:9091` by default. Set `METRICS_ADDR` to a distinct address for additional local processes. `/healthz` checks the process and `/readyz` checks compatible migrations and database availability. Readiness drops during drain.
+The API and worker have private operations listeners at `127.0.0.1:9090` and `127.0.0.1:9091` by default. Set `METRICS_ADDR` to a distinct address for additional local processes. `/healthz` checks the process, `/readyz` checks compatible migrations and database availability, and `/metrics` exposes Prometheus data. Readiness drops during drain.
 
 ### PostgreSQL integration tests
 
