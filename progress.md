@@ -2,13 +2,13 @@
 
 Status: In progress.
 
-Current milestone: M1 — Durable queue.
-Next action: implement fenced completion and verify durable rows across database and client restarts.
+Current milestone: M2 — Worker runtime.
+Next action: implement the handler registry, fixed worker slots, and bounded handler execution.
 Last verified: 2026-12-25.
 
 ## Milestones
 - [x] M0 — Repository foundation
-- [ ] M1 — Durable queue
+- [x] M1 — Durable queue
 - [ ] M2 — Worker runtime
 - [ ] M3 — Reliability
 - [ ] M4 — HTTP interface
@@ -23,6 +23,7 @@ Last verified: 2026-12-25.
 - M1 / Queue schema and domain. Added job and attempt types, versioned tables, state constraints, and claim, expiry, list, and idempotency indexes. Tagged CI tests use separate databases created by `internal/testpostgres`. Walkthroughs in [learning/02-storage.md](learning/02-storage.md) and [learning/11-testing.md](learning/11-testing.md). Commit subject `feat(storage): define jobs and attempt history schema`.
 - M1 / Enqueue and job reads. Added validated submission defaults, SHA-256 fingerprints, scoped idempotency, job detail and filtered keyset pages. Walkthrough in [learning/02-storage.md](learning/02-storage.md). Commit subject `feat(storage): enqueue and read durable jobs`.
 - M1 / Atomic claim. Added due-time and queue filtering, priority ordering, fresh attempt leases, and atomic attempt inserts. Walkthrough in [learning/03-atomic-claim.md](learning/03-atomic-claim.md). Commit subject `feat(storage): claim due jobs with fenced leases`.
+- M1 / Fenced completion. A live worker and token can complete or dead-letter a job. Job and attempt completion share a transaction. Walkthrough in [learning/03-atomic-claim.md](learning/03-atomic-claim.md#finishing-under-a-lease). Commit subject `feat(storage): finalize jobs with lease fencing`.
 
 ## Verification log
 - Go module and configuration. `gofmt`, `go test ./internal/config`, `go build ./...`, `go test ./...`, `go vet ./...`, and `go test -race ./...` passed. The race run used w64devkit GCC because the default MinGW GCC lacks 64-bit support.
@@ -31,6 +32,7 @@ Last verified: 2026-12-25.
 - Queue schema. `go test -count=1 -tags=integration ./migrations` verified database constraints and full rollback and reapplication on PostgreSQL 17.12. `go build ./...`, `go test ./...`, `go vet ./...`, `go test -race ./...`, `go test -race -count=1 -tags=integration ./...`, and actionlint passed.
 - Enqueue and reads. `go test ./internal/queue` and `go test -count=1 -tags=integration ./internal/storage/postgres` passed. Twenty-four concurrent submissions with the same key produced one job. Tests verified canonical defaults, key conflicts, queue scope, unkeyed inserts, and stable ID tie-breaking in filtered pages. `go build ./...`, `go test ./...`, `go vet ./...`, `go test -race ./...`, and `go test -race -count=1 -tags=integration ./...` passed.
 - Atomic claim. `go test -count=3 -tags=integration ./internal/storage/postgres -run TestClaim` passed. Eight concurrent claimants reserved 48 jobs with matching attempt rows each run. Future and terminal jobs stayed ineligible, and an injected attempt insert failure rolled back the job update. Build, vet, unit, race, and tagged PostgreSQL race checks passed.
+- Fenced completion. `go test -count=3 -tags=integration ./internal/storage/postgres -run TestFinish` passed. The store rejected wrong workers, tokens, and expired ownership. Success and terminal failure closed their attempts, and an injected history update failure rolled back the job update. Build, vet, unit, race, and tagged PostgreSQL race checks passed. On a fresh database `go run ./cmd/migrate` applied both versions. A disposable client enqueued, claimed, and completed one job. After `docker compose restart postgres` and a health wait, a separate client read back the same succeeded job, result, and one succeeded attempt.
 
 ## Decisions / deviations
 - Initial choices: PostgreSQL coordination, trusted Go handlers, HTTP producers, at-least-once attempts, finite retry budgets, per-attempt fenced leases.
