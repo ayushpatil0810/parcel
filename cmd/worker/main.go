@@ -14,20 +14,26 @@ import (
 	"github.com/google/uuid"
 
 	"taskforge/internal/config"
+	"taskforge/internal/observability"
 	"taskforge/internal/queue"
 	"taskforge/internal/retry"
 	"taskforge/internal/storage/postgres"
 	"taskforge/internal/worker"
+	"taskforge/migrations"
 )
 
 func main() {
-	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
+	logger, err := observability.Logger(os.Stderr, os.Getenv("LOG_LEVEL"))
+	if err != nil {
+		slog.Error("worker logger configuration failed", "error", err)
+		os.Exit(2)
+	}
 	if len(os.Args) != 1 {
 		logger.Error("worker takes no arguments")
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	err := run(ctx, logger)
+	err = run(ctx, logger)
 	stop()
 	if err != nil {
 		logger.Error("worker stopped", "error", err)
@@ -41,6 +47,10 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		return err
 	}
 	settings, err := config.LoadWorker(os.LookupEnv)
+	if err != nil {
+		return err
+	}
+	opsAddr, err := config.OpsAddress(os.LookupEnv, "127.0.0.1:9091")
 	if err != nil {
 		return err
 	}
@@ -76,19 +86,35 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		DrainGrace: settings.DrainGrace, CleanupTimeout: settings.CleanupTimeout,
 		RetryPolicy: retry.Policy{Base: settings.RetryBase, Cap: settings.RetryCap},
 	}
-	runtime, err := worker.New(options, postgres.New(pool, db.QueryTimeout), registry, logger)
+	store := postgres.New(pool, db.QueryTimeout)
+	runtime, err := worker.New(options, store, registry, logger)
 	if err != nil {
 		return err
 	}
-	pingCtx, cancelPing := context.WithTimeout(ctx, db.QueryTimeout)
-	err = pool.Ping(pingCtx)
-	cancelPing()
+	err = store.CheckSchema(ctx, migrations.SchemaVersion)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil
 		}
-		return errors.New("connect to PostgreSQL: check DATABASE_URL and database availability")
+		return errors.New("check PostgreSQL: verify database availability and apply TaskForge migrations")
 	}
+	ready := func(requestCtx context.Context) error {
+		if ctx.Err() != nil || !runtime.Ready() {
+			return errors.New("worker is not ready")
+		}
+		return store.CheckSchema(requestCtx, migrations.SchemaVersion)
+	}
+	ops, err := observability.Listen(ctx, opsAddr, observability.HealthRoutes(ready, logger), logger)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if !hardStop {
+			if err := ops.Close(); err != nil {
+				logger.Warn("operations listener shutdown failed")
+			}
+		}
+	}()
 	err = runtime.Run(ctx)
 	// Closing a pool can wait for in-flight work. The process exits on hard stop.
 	hardStop = errors.Is(err, worker.ErrShutdownDeadline)

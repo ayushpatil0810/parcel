@@ -1,15 +1,16 @@
 # Metrics and operations
 
-**Status:** Pending implementation (M5). This is a design-level preview, not an explanation of existing code.
+[observability.HealthRoutes](../internal/observability/http.go) serves process liveness and readiness on a private listener. [Store.CheckSchema](../internal/storage/postgres/connect.go) reads the applied migration version within the database query timeout.
 
-## What it will do
-Structured logs, readiness checks and low-cardinality metrics reveal backlog, attempt outcomes and worker utilization. Compose launches the service and database predictably.
+1. Liveness returns HTTP 200 while the process can answer.
+2. Readiness checks the database migration version and fails during drain.
+3. [Worker.Ready](../internal/worker/worker.go) becomes true after the first heartbeat and false when draining starts.
+4. [Server.ServeHTTP](../internal/api/server.go) logs the route template, status, duration, and request ID. It leaves request bodies, raw URLs, and credentials out of those events.
 
-## Go concept to explain
-slog, HTTP/Prometheus instrumentation, validated config.
+```go
+return store.CheckSchema(requestCtx, migrations.SchemaVersion)
+```
 
-## Failure behavior to demonstrate
-DB outage means not ready; metric and log labels must not leak payloads or secrets.
+The version query serves as a bounded connectivity check. It also detects stale schemas that would reject ordinary database operations. When no database is reachable or the schema version differs, the process can remain live while readiness responds with HTTP 503.
 
-## Implementation update
-After the corresponding slice lands, replace this preview with actual source paths and symbols, 3–5 clear steps describing execution, a small code excerpt if helpful, and one verified test/demo command. Record any behavior that differs from the design. No invented code or results.
+Run `go test ./internal/api -run TestHTTPLogs` to check request log redaction. With the [integration database](../README.md#postgresql-integration-tests), run `go test -count=1 -tags=integration ./internal/storage/postgres -run TestCheckSchema`.

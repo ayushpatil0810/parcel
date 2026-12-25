@@ -99,6 +99,9 @@ func TestRunLimitsClaimsAndDrainsActiveJobs(t *testing.T) {
 	})
 	done := startWorker(ctx, w)
 	first, second := receive(t, entered), receive(t, entered)
+	if !w.Ready() {
+		t.Fatal("active worker did not report readiness")
+	}
 	if got := calls.Load(); got != 2 {
 		t.Fatalf("worker made %d claims for two occupied slots", got)
 	}
@@ -116,6 +119,9 @@ func TestRunLimitsClaimsAndDrainsActiveJobs(t *testing.T) {
 	}
 	if err := receive(t, done); err != nil {
 		t.Fatal(err)
+	}
+	if w.Ready() {
+		t.Fatal("drained worker still reported readiness")
 	}
 	if got := calls.Load(); got != 2 {
 		t.Fatalf("worker made another claim during drain: %d total", got)

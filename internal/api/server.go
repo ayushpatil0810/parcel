@@ -77,15 +77,50 @@ func New(store Store, options Options, logger *slog.Logger) (*Server, error) {
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set(requestIDHeader, uuid.NewString())
+	requestID := uuid.NewString()
+	w.Header().Set(requestIDHeader, requestID)
+	ctx, cancel := context.WithTimeout(r.Context(), s.options.RequestTimeout)
+	defer cancel()
+	r = r.WithContext(ctx)
+	response := &requestResponse{ResponseWriter: w}
+	started := time.Now()
+	defer func() {
+		route, method := r.Pattern, r.Method
+		if route == "" {
+			route = "unmatched"
+		}
+		if method != http.MethodGet && method != http.MethodPost {
+			method = "OTHER"
+		}
+		s.logger.Info("HTTP request", "request_id", requestID, "route", route, "method", method,
+			"status", response.status, "duration", time.Since(started))
+	}()
+	w = response
 	if strings.HasPrefix(r.URL.Path, "/api/v1/") && !s.options.Insecure && !s.authorized(r) {
 		w.Header().Set("WWW-Authenticate", "Bearer")
 		s.writeError(w, http.StatusUnauthorized, "unauthorized", "valid bearer authentication is required")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), s.options.RequestTimeout)
-	defer cancel()
-	s.mux.ServeHTTP(w, r.WithContext(ctx))
+	s.mux.ServeHTTP(w, r)
+}
+
+type requestResponse struct {
+	http.ResponseWriter
+	status int
+}
+
+func (r *requestResponse) WriteHeader(code int) {
+	if r.status == 0 {
+		r.status = code
+		r.ResponseWriter.WriteHeader(code)
+	}
+}
+
+func (r *requestResponse) Write(data []byte) (int, error) {
+	if r.status == 0 {
+		r.WriteHeader(http.StatusOK)
+	}
+	return r.ResponseWriter.Write(data)
 }
 
 func (s *Server) authorized(r *http.Request) bool {

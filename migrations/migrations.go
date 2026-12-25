@@ -14,6 +14,9 @@ import (
 //go:embed *.sql
 var files embed.FS
 
+// SchemaVersion is the migration version required by running services.
+const SchemaVersion int64 = 5
+
 // Apply runs pending migrations in version order and returns the number applied.
 // Each migration is transactional, and a PostgreSQL advisory lock serializes runners.
 func Apply(ctx context.Context, db *sql.DB) (int, error) {

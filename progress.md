@@ -3,7 +3,7 @@
 Status: In progress.
 
 Current milestone: M5 — Operations and verification.
-Next action: make API and worker readiness reflect schema compatibility and drain, then add private metrics.
+Next action: add bounded-label Prometheus metrics and cached database gauges on the private listeners.
 Last verified: 2026-12-25.
 
 ## Milestones
@@ -36,6 +36,7 @@ Last verified: 2026-12-25.
 - M4 / HTTP cancellation and replay. Connected authenticated state changes to PostgreSQL and extended the OpenAPI contract. Walkthrough in [learning/07-cancel-replay.md](learning/07-cancel-replay.md). Commit subject `feat(api): expose cancellation and dead-letter replay`.
 - M4 / Paged reads. Added job filters and keyset paging, attempt history, queue counts and ages, and worker liveness pages. Walkthrough in [learning/08-api.md](learning/08-api.md#reading-bounded-pages). Commit subject `feat(api): list jobs, attempts, queues, and workers`.
 - M4 / End-to-end producer examples. Added the trusted report handler and Go, TypeScript, and Python clients. Walkthrough in [learning/08-api.md](learning/08-api.md#running-through-a-worker). Commit subject `feat(examples): submit and process reports end to end`.
+- M5 / Readiness and logs. Added schema-aware readiness, per-process operations listeners, worker drain readiness, and structured request logs with redacted inputs. Walkthrough in [learning/10-observability.md](learning/10-observability.md). Commit subject `feat(ops): add private readiness and structured request logs`.
 
 ## Verification log
 - Go module and configuration. `gofmt`, `go test ./internal/config`, `go build ./...`, `go test ./...`, `go vet ./...`, and `go test -race ./...` passed. The race run used w64devkit GCC because the default MinGW GCC lacks 64-bit support.
@@ -57,11 +58,13 @@ Last verified: 2026-12-25.
 - HTTP operations. `go test -count=3 -tags=integration ./internal/api -run TestHTTPCancelAndReplay` verified pending and running cancellation responses, state conflicts, required replay keys, and repeat replay results. Build, vet, unit, race, PostgreSQL race, and OpenAPI checks passed.
 - Paged reads. `go test -count=3 -tags=integration ./internal/api -run TestHTTPLists` verified all four lists, filtered summaries, pagination, liveness, invalid input, and lease-token redaction. Build, vet, unit, race, PostgreSQL race, and OpenAPI checks passed.
 - End-to-end producer examples. `go run ./examples local-report-go`, `node examples/submit.ts local-report-ts`, and `python examples/submit.py local-report-py` passed against separate authenticated API and worker commands on a fresh database with all five migrations. HTTP detail and history showed three succeeded jobs, each with one attempt and the expected report count and total. Repeating the Python key returned the original ID, and PostgreSQL contained exactly three jobs. Build, vet, unit, race, PostgreSQL race, and OpenAPI checks passed.
+- Readiness and logs. Unit checks verified that request logs redact headers, query values, keys, and payloads, and that drain clears worker readiness. `go test -count=1 -tags=integration ./internal/storage/postgres -run TestCheckSchema` verified incompatible schema and unavailable database handling. With a fresh database, the real API returned liveness HTTP 200 and readiness 503. After migrations, both API listeners and the registered worker returned readiness 200. Build, vet, unit, race, and tagged PostgreSQL race checks passed.
 
 ## Decisions / deviations
 - Initial choices: PostgreSQL coordination, trusted Go handlers, HTTP producers, at-least-once attempts, finite retry budgets, per-attempt fenced leases.
 - The workspace contained the specification archive and lacked Git metadata. The supplied files are preserved in the initial commit.
 - The module uses the local name `taskforge` pending a repository hosting path.
+- Local API and worker operations listeners use distinct default ports, 9090 and 9091. Set `METRICS_ADDR` per process when running additional workers on one host.
 - PostgreSQL 17.12, pgx v5.14.0, and Goose v3.30.2 are pinned. The first concurrent migration check exposed search-path-dependent version tracking. The runner now uses `public.goose_db_version` explicitly and passed on a fresh database.
 
 ## Blockers / known limitations

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"log/slog"
@@ -12,6 +13,33 @@ import (
 
 	"taskforge/internal/queue"
 )
+
+func TestHTTPLogsUseRouteTemplatesAndRedactInputs(t *testing.T) {
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&logs, nil))
+	const token = "auth-token-log-probe"
+	server, err := New(deadlineStore{}, Options{
+		Token: token, RequestTimeout: 20 * time.Millisecond, Readiness: func(context.Context) error { return nil },
+	}, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/jobs?probe=query-probe",
+		strings.NewReader(`{"type":"noop","payload":{"message":"payload-log-probe"},"idempotency_key":"key-log-probe"}`))
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	server.ServeHTTP(response, req)
+	text := logs.String()
+	for _, forbidden := range []string{token, "query-probe", "payload-log-probe", "key-log-probe"} {
+		if strings.Contains(text, forbidden) {
+			t.Fatal("request log exposed caller input")
+		}
+	}
+	if !strings.Contains(text, `"route":"/api/v1/jobs"`) || !strings.Contains(text, response.Header().Get(requestIDHeader)) {
+		t.Fatalf("request log lacks route or correlation ID: %s", text)
+	}
+}
 
 type deadlineStore struct{ Store }
 

@@ -55,6 +55,7 @@ type Worker struct {
 	store    Store
 	handlers map[string]Handler
 	logger   *slog.Logger
+	ready    atomic.Bool
 }
 
 // New constructs a worker with an immutable handler registry and queue selection.
@@ -113,6 +114,7 @@ func (w *Worker) Run(ctx context.Context) error {
 		return errors.New("register worker liveness: check PostgreSQL availability and migrations")
 	}
 	w.logger.Info("worker started", "concurrency", w.options.Concurrency, "queues", w.options.Queues)
+	w.ready.Store(true)
 
 	active, cancelActive := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancelActive()
@@ -132,6 +134,7 @@ func (w *Worker) Run(ctx context.Context) error {
 	}()
 
 	<-ctx.Done()
+	w.ready.Store(false)
 	w.logger.Info("worker draining")
 	grace := time.NewTimer(w.options.DrainGrace)
 	defer grace.Stop()
@@ -150,6 +153,11 @@ func (w *Worker) Run(ctx context.Context) error {
 	case <-cleanup.C:
 		return ErrShutdownDeadline
 	}
+}
+
+// Ready reports whether the worker has registered and is accepting jobs.
+func (w *Worker) Ready() bool {
+	return w.ready.Load()
 }
 
 func (w *Worker) heartbeat(ctx context.Context) error {

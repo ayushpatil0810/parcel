@@ -30,12 +30,18 @@ func OpenPool(ctx context.Context, dsn string, maxConns int, timeout time.Durati
 	return pool, nil
 }
 
-// Ping checks that PostgreSQL is reachable within the store's query timeout.
-func (s *Store) Ping(ctx context.Context) error {
+// CheckSchema checks PostgreSQL connectivity and the version required by the service.
+func (s *Store) CheckSchema(ctx context.Context, expected int64) error {
 	ctx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
-	if err := s.pool.Ping(ctx); err != nil {
-		return databaseError("ping PostgreSQL", err)
+	var version int64
+	err := s.pool.QueryRow(ctx, `SELECT COALESCE(max(version_id), 0)
+		FROM public.goose_db_version WHERE is_applied`).Scan(&version)
+	if err != nil {
+		return databaseError("check PostgreSQL schema version", err)
+	}
+	if version != expected {
+		return fmt.Errorf("PostgreSQL schema version is %d, expected %d", version, expected)
 	}
 	return nil
 }

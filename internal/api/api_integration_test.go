@@ -17,6 +17,7 @@ import (
 	"taskforge/internal/queue"
 	"taskforge/internal/storage/postgres"
 	"taskforge/internal/testpostgres"
+	"taskforge/migrations"
 )
 
 const localTestToken = "integration-token-fixture"
@@ -98,7 +99,10 @@ func integrationAPI(t *testing.T) (*Server, *postgres.Store) {
 	pool := testpostgres.New(t)
 	store := postgres.New(pool, 3*time.Second)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	server, err := New(store, Options{Token: localTestToken, RequestTimeout: 5 * time.Second, Readiness: store.Ping}, logger)
+	server, err := New(store, Options{
+		Token: localTestToken, RequestTimeout: 5 * time.Second,
+		Readiness: func(ctx context.Context) error { return store.CheckSchema(ctx, migrations.SchemaVersion) },
+	}, logger)
 	if err != nil {
 		t.Fatal(err)
 	}

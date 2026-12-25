@@ -9,7 +9,7 @@ Use environment variables parsed into typed structs; validate before starting. D
 | HTTP_ADDR | 127.0.0.1:8080 (container override) |
 | API_TOKEN | required except explicit dev mode |
 | DEV_INSECURE | false |
-| METRICS_ADDR | 127.0.0.1:9090 (private network override) |
+| METRICS_ADDR | 127.0.0.1:9090 for API and 127.0.0.1:9091 for worker (private network override) |
 | WORKER_QUEUES | default |
 | WORKER_CONCURRENCY | 8 |
 | DB_MAX_CONNS | 16 per process, tune to DB capacity |

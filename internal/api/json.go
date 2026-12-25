@@ -71,7 +71,11 @@ func (s *Server) readJSON(w http.ResponseWriter, r *http.Request, destination an
 		s.writeError(w, http.StatusRequestEntityTooLarge, "body_too_large", "body exceeds 256 KiB")
 		return false
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+	underlying := w
+	if wrapped, ok := w.(*requestResponse); ok {
+		underlying = wrapped.ResponseWriter
+	}
+	r.Body = http.MaxBytesReader(underlying, r.Body, maxBodyBytes)
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
 	err = decoder.Decode(destination)

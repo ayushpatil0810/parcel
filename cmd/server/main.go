@@ -15,17 +15,23 @@ import (
 
 	"taskforge/internal/api"
 	"taskforge/internal/config"
+	"taskforge/internal/observability"
 	"taskforge/internal/storage/postgres"
+	"taskforge/migrations"
 )
 
 func main() {
-	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
+	logger, err := observability.Logger(os.Stderr, os.Getenv("LOG_LEVEL"))
+	if err != nil {
+		slog.Error("HTTP logger configuration failed", "error", err)
+		os.Exit(2)
+	}
 	if len(os.Args) != 1 {
 		logger.Error("server takes no arguments")
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	err := run(ctx, logger)
+	err = run(ctx, logger)
 	stop()
 	if err != nil {
 		logger.Error("HTTP server stopped", "error", err)
@@ -42,26 +48,39 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	opsAddr, err := config.OpsAddress(os.LookupEnv, "127.0.0.1:9090")
+	if err != nil {
+		return err
+	}
 	pool, err := postgres.OpenPool(ctx, db.URL, db.MaxConns, db.QueryTimeout)
 	if err != nil {
 		return err
 	}
 	defer pool.Close()
 	store := postgres.New(pool, db.QueryTimeout)
-
+	ready := func(requestCtx context.Context) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		return store.CheckSchema(requestCtx, migrations.SchemaVersion)
+	}
 	handler, err := api.New(store, api.Options{
 		Token: settings.Token, Insecure: settings.Insecure, RequestTimeout: settings.RequestTimeout,
 		WorkerStaleAfter: settings.WorkerStaleAfter,
-		Readiness: func(requestCtx context.Context) error {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			return store.Ping(requestCtx)
-		},
+		Readiness:        ready,
 	}, logger)
 	if err != nil {
 		return err
 	}
+	ops, err := observability.Listen(ctx, opsAddr, observability.HealthRoutes(ready, logger), logger)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err := ops.Close(); err != nil {
+			logger.Warn("operations listener shutdown failed")
+		}
+	}()
 	var netConfig net.ListenConfig
 	listener, err := netConfig.Listen(ctx, "tcp", settings.Addr)
 	if err != nil {
