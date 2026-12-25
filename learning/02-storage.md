@@ -16,3 +16,14 @@ Embedding packages the SQL inside the migration executable at build time. The ru
 PostgreSQL `CHECK` constraints reject impossible row states, including partial running ownership and terminal jobs without a completion timestamp. The unique partial index on `job_attempts` includes only running attempts and allows at most one per job.
 
 Set up [PostgreSQL integration tests](../README.md#postgresql-integration-tests), then run `go test -count=1 -tags=integration ./migrations`. The tests reject invalid states, roll the schema back, and reapply the same migrations in isolated databases.
+
+## Submitting and reading jobs
+
+[Submission.Normalize](../internal/queue/submission.go) applies defaults and sorts payload object keys while retaining exact JSON number text. [Store.Enqueue](../internal/storage/postgres/jobs.go) fingerprints the normalized values for keyed submissions. PostgreSQL decides which writer inserts the row. If another writer already owns the key, a separate statement sees the committed row and returns it only when the fingerprints match.
+
+```sql
+ON CONFLICT (queue, idempotency_key)
+WHERE idempotency_key IS NOT NULL DO NOTHING
+```
+
+`Store.Get` includes the payload. `Store.List` uses `(created_at, id)` as a stable page boundary and omits payloads and results from its query. Run `go test -count=1 -tags=integration ./internal/storage/postgres -run 'TestEnqueue'` to exercise concurrent submissions, conflict handling, and paging.

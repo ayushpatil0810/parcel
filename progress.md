@@ -3,7 +3,7 @@
 Status: In progress.
 
 Current milestone: M1 — Durable queue.
-Next action: implement enqueue, submission idempotency, and job reads.
+Next action: atomically claim due jobs and insert an attempt in the same statement.
 Last verified: 2026-12-25.
 
 ## Milestones
@@ -21,12 +21,14 @@ Last verified: 2026-12-25.
 - M0 / PostgreSQL and migrations. Added loopback-only PostgreSQL 17.12, an explicit `cmd/migrate` command, and the initial `taskforge` schema. Walkthrough in [learning/02-storage.md](learning/02-storage.md). Commit subject `feat(storage): add local PostgreSQL and migration runner`.
 - M0 / Baseline CI. Added pinned GitHub Actions with formatting, vet, tests, race, build, and PostgreSQL migration smoke checks. Walkthrough in [learning/11-testing.md](learning/11-testing.md). Commit subject `ci(repo): verify Go and PostgreSQL migrations`.
 - M1 / Queue schema and domain. Added job and attempt types, versioned tables, state constraints, and claim, expiry, list, and idempotency indexes. Tagged CI tests use separate databases created by `internal/testpostgres`. Walkthroughs in [learning/02-storage.md](learning/02-storage.md) and [learning/11-testing.md](learning/11-testing.md). Commit subject `feat(storage): define jobs and attempt history schema`.
+- M1 / Enqueue and job reads. Added validated submission defaults, SHA-256 fingerprints, scoped idempotency, job detail and filtered keyset pages. Walkthrough in [learning/02-storage.md](learning/02-storage.md). Commit subject `feat(storage): enqueue and read durable jobs`.
 
 ## Verification log
 - Go module and configuration. `gofmt`, `go test ./internal/config`, `go build ./...`, `go test ./...`, `go vet ./...`, and `go test -race ./...` passed. The race run used w64devkit GCC because the default MinGW GCC lacks 64-bit support.
 - PostgreSQL and migrations. `docker compose config --quiet` and `docker compose up -d --wait --wait-timeout 60 postgres` passed. `SHOW server_version` returned 17.12 and `docker compose port postgres 5432` returned `127.0.0.1:5432`. Two concurrent migration binaries on a fresh database applied one version in total. `go run ./cmd/migrate` reapplied zero versions, the catalog showed schema `taskforge` at version 1, and malformed connection settings exited without leaking the test value. `go build ./...`, `go test ./...`, `go vet ./...`, and `go test -race ./...` passed.
 - CI. `actionlint -no-color .github/workflows/ci.yml` passed with v1.7.12. Local equivalents of all workflow checks passed, including `gofmt -l .` with no output and the migration smoke check with `applied=1` then `applied=0`. Reviewed committed files and workflow configuration for secrets. Database connection values are disposable development and CI fixtures.
 - Queue schema. `go test -count=1 -tags=integration ./migrations` verified database constraints and full rollback and reapplication on PostgreSQL 17.12. `go build ./...`, `go test ./...`, `go vet ./...`, `go test -race ./...`, `go test -race -count=1 -tags=integration ./...`, and actionlint passed.
+- Enqueue and reads. `go test ./internal/queue` and `go test -count=1 -tags=integration ./internal/storage/postgres` passed. Twenty-four concurrent submissions with the same key produced one job. Tests verified canonical defaults, key conflicts, queue scope, unkeyed inserts, and stable ID tie-breaking in filtered pages. `go build ./...`, `go test ./...`, `go vet ./...`, `go test -race ./...`, and `go test -race -count=1 -tags=integration ./...` passed.
 
 ## Decisions / deviations
 - Initial choices: PostgreSQL coordination, trusted Go handlers, HTTP producers, at-least-once attempts, finite retry budgets, per-attempt fenced leases.
