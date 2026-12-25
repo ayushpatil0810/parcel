@@ -1,15 +1,16 @@
-# Graceful shutdown and context
+# Shutdown and context
 
-**Status:** Pending implementation (M2/M3). This is a design-level preview, not an explanation of existing code.
+[Worker.Run](../internal/worker/worker.go) uses separate contexts for claiming and executing jobs. Cancelling the claim context stops polls. Active handlers get a grace period followed by a bounded cleanup window.
 
-## What it will do
-A signal stops new claims, lets active jobs drain, then requests cancellation and cleans up within a bound. Leases continue until finalization or recovery.
+1. `Run` sends the caller's context to every slot's claim loop.
+2. When the caller cancels, slots stop polling. A separate active context lets known claims finish during the grace period.
+3. At the end of grace, the worker cancels active handler contexts. Finalization uses its own bounded context so it can still commit a fenced failure after cancellation.
+4. If a handler is still running at the end of cleanup, `Run` returns `ErrShutdownDeadline` for the command to exit.
 
-## Go concept to explain
-signal.NotifyContext, WaitGroup, timeouts and resource cleanup.
+```go
+active, cancelActive := context.WithCancel(context.WithoutCancel(ctx))
+```
 
-## Failure behavior to demonstrate
-Handlers that ignore cancellation may require process exit; leases later expire and recover.
+`WithoutCancel` keeps contextual values while the derived context controls its own cancellation. This distinction lets a successful in-flight job finish during an ordinary shutdown. Handlers must observe cancellation to stop external work promptly.
 
-## Implementation update
-After the corresponding slice lands, replace this preview with actual source paths and symbols, 3–5 clear steps describing execution, a small code excerpt if helpful, and one verified test/demo command. Record any behavior that differs from the design. No invented code or results.
+Run `go test ./internal/worker -run 'TestRunLimits|TestRunBoundsShutdown'` to exercise both a drained worker and an uncooperative handler.

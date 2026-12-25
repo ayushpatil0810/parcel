@@ -1,0 +1,243 @@
+package worker
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"maps"
+	"math/rand/v2"
+	"slices"
+	"sync"
+	"time"
+
+	"taskforge/internal/queue"
+)
+
+// ErrShutdownDeadline indicates that a handler exceeded the process cleanup window.
+var ErrShutdownDeadline = errors.New("worker shutdown cleanup deadline elapsed")
+
+var errHandlerPanic = errors.New("handler panicked")
+
+const maxPollBackoff = 5 * time.Second
+
+// Store is the persistence boundary for the execution loop.
+type Store interface {
+	Claim(ctx context.Context, queues []string, workerID string, ttl time.Duration) (queue.Job, bool, error)
+	Finish(ctx context.Context, id string, owner queue.Owner, output queue.Completion) (queue.Job, error)
+}
+
+// Options configures worker identity, concurrency, and local deadlines.
+type Options struct {
+	ID             string
+	Queues         []string
+	Concurrency    int
+	LeaseTTL       time.Duration
+	PollInterval   time.Duration
+	DrainGrace     time.Duration
+	CleanupTimeout time.Duration
+}
+
+// Worker runs one claim and execution loop per configured slot.
+type Worker struct {
+	options  Options
+	store    Store
+	handlers map[string]Handler
+	logger   *slog.Logger
+}
+
+// New constructs a worker with an immutable handler registry and queue selection.
+func New(options Options, store Store, registry Registry, logger *slog.Logger) (*Worker, error) {
+	switch {
+	case store == nil || logger == nil:
+		return nil, errors.New("worker store and logger are required")
+	case options.ID == "":
+		return nil, errors.New("worker ID is required")
+	case len(registry.handlers) == 0:
+		return nil, errors.New("at least one job handler is required")
+	case options.Concurrency < 1 || options.Concurrency > 256:
+		return nil, errors.New("worker concurrency must be between 1 and 256")
+	case len(options.Queues) == 0 || len(options.Queues) > 64:
+		return nil, errors.New("worker must select between 1 and 64 queues")
+	case options.LeaseTTL <= options.CleanupTimeout || options.LeaseTTL > time.Hour:
+		return nil, errors.New("worker lease TTL must exceed cleanup time and be at most one hour")
+	case options.PollInterval < 10*time.Millisecond || options.PollInterval > maxPollBackoff:
+		return nil, errors.New("worker poll interval must be between 10 milliseconds and five seconds")
+	case options.DrainGrace <= 0 || options.DrainGrace > time.Hour:
+		return nil, errors.New("worker drain grace must be positive and at most one hour")
+	case options.CleanupTimeout <= 0 || options.CleanupTimeout > time.Minute:
+		return nil, errors.New("worker cleanup timeout must be positive and at most one minute")
+	}
+	for _, name := range options.Queues {
+		if !queue.ValidName(name) {
+			return nil, fmt.Errorf("invalid worker queue name %q", name)
+		}
+	}
+	options.Queues = slices.Clone(options.Queues)
+	return &Worker{
+		options:  options,
+		store:    store,
+		handlers: maps.Clone(registry.handlers),
+		logger:   logger.With("worker_id", options.ID),
+	}, nil
+}
+
+// Run starts the slots. Cancellation stops claims, drains handlers, and bounds cleanup.
+// The command should exit if Run returns ErrShutdownDeadline.
+func (w *Worker) Run(ctx context.Context) error {
+	active, cancelActive := context.WithCancel(context.WithoutCancel(ctx))
+	defer cancelActive()
+
+	var slots sync.WaitGroup
+	for range w.options.Concurrency {
+		slots.Go(func() {
+			w.runSlot(ctx, active)
+		})
+	}
+	done := make(chan struct{})
+	go func() {
+		slots.Wait()
+		close(done)
+	}()
+
+	<-ctx.Done()
+	w.logger.Info("worker draining")
+	grace := time.NewTimer(w.options.DrainGrace)
+	defer grace.Stop()
+	select {
+	case <-done:
+		return nil
+	case <-grace.C:
+		cancelActive()
+	}
+
+	cleanup := time.NewTimer(w.options.CleanupTimeout)
+	defer cleanup.Stop()
+	select {
+	case <-done:
+		return nil
+	case <-cleanup.C:
+		return ErrShutdownDeadline
+	}
+}
+
+func (w *Worker) runSlot(claimCtx, activeCtx context.Context) {
+	backoff := w.options.PollInterval
+	for claimCtx.Err() == nil {
+		claimStarted := time.Now()
+		job, claimed, err := w.store.Claim(claimCtx, w.options.Queues, w.options.ID, w.options.LeaseTTL)
+		switch {
+		case err != nil:
+			if claimCtx.Err() != nil {
+				return
+			}
+			w.logger.Warn("claim failed")
+			if !waitForPoll(claimCtx, backoff) {
+				return
+			}
+			backoff = min(2*backoff, maxPollBackoff)
+		case !claimed:
+			backoff = w.options.PollInterval
+			if !waitForPoll(claimCtx, backoff) {
+				return
+			}
+		default:
+			if w.execute(activeCtx, job, claimStarted.Add(w.options.LeaseTTL)) {
+				backoff = w.options.PollInterval
+			} else {
+				if !waitForPoll(claimCtx, backoff) {
+					return
+				}
+				backoff = min(2*backoff, maxPollBackoff)
+			}
+		}
+	}
+}
+
+func (w *Worker) execute(activeCtx context.Context, job queue.Job, leaseDeadline time.Time) bool {
+	log := w.logger.With("job_id", job.ID, "queue", job.Queue, "type", job.Type, "attempt", job.Attempts)
+	if job.Lease == nil {
+		log.Error("claim returned without a lease")
+		return false
+	}
+	started := time.Now()
+	log.Info("job claimed")
+	handlerDeadline := leaseDeadline.Add(-w.options.CleanupTimeout)
+	if timeout := started.Add(time.Duration(job.TimeoutSeconds) * time.Second); timeout.Before(handlerDeadline) {
+		handlerDeadline = timeout
+	}
+
+	handlerCtx, cancelHandler := context.WithDeadline(activeCtx, handlerDeadline)
+	output := w.runHandler(handlerCtx, job)
+	cancelHandler()
+
+	// The handler's deadline must not cancel its database cleanup.
+	finishDeadline := time.Now().Add(w.options.CleanupTimeout)
+	if leaseDeadline.Before(finishDeadline) {
+		finishDeadline = leaseDeadline
+	}
+	finishCtx, cancelFinish := context.WithDeadline(context.WithoutCancel(activeCtx), finishDeadline)
+	defer cancelFinish()
+	finished, err := w.store.Finish(finishCtx, job.ID, job.Lease.Owner, output)
+	if errors.Is(err, queue.ErrInvalid) && output.ErrorSummary == "" {
+		finished, err = w.store.Finish(finishCtx, job.ID, job.Lease.Owner, queue.Completion{
+			ErrorSummary: "handler returned an invalid result",
+		})
+	}
+	switch {
+	case errors.Is(err, queue.ErrLostLease):
+		log.Warn("job lease lost")
+	case err != nil:
+		log.Error("job finalization failed")
+		return false
+	default:
+		log.Info("job finished", "status", finished.Status, "duration", time.Since(started))
+	}
+	return true
+}
+
+func (w *Worker) runHandler(ctx context.Context, job queue.Job) queue.Completion {
+	handler := w.handlers[job.Type]
+	if handler == nil {
+		return queue.Completion{ErrorSummary: "job type has no registered handler"}
+	}
+	var output json.RawMessage
+	var err error
+	if ctx.Err() == nil {
+		output, err = invokeHandler(ctx, job, handler)
+	}
+	switch {
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		return queue.Completion{ErrorSummary: "handler deadline exceeded"}
+	case errors.Is(ctx.Err(), context.Canceled):
+		return queue.Completion{ErrorSummary: "handler cancelled"}
+	case errors.Is(err, errHandlerPanic):
+		return queue.Completion{ErrorSummary: "handler panicked"}
+	case err != nil:
+		return queue.Completion{ErrorSummary: "handler failed"}
+	default:
+		return queue.Completion{Result: output}
+	}
+}
+
+func invokeHandler(ctx context.Context, job queue.Job, handler Handler) (_ json.RawMessage, err error) {
+	defer func() {
+		if recover() != nil {
+			err = errHandlerPanic
+		}
+	}()
+	return handler(ctx, job)
+}
+
+func waitForPoll(ctx context.Context, period time.Duration) bool {
+	half := period / 2
+	timer := time.NewTimer(half + rand.N(period-half+1))
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
+	}
+}

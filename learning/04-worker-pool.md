@@ -1,15 +1,18 @@
 # Bounded worker pool
 
-**Status:** Pending implementation (M2). This is a design-level preview, not an explanation of existing code.
+[worker.Registry](../internal/worker/registry.go) registers trusted Go handlers and rejects duplicate types. [worker.New](../internal/worker/worker.go) copies the registry and the queue list. A running worker uses those copies.
 
-## What it will do
-A fixed number of slots claim jobs only when free. Each slot calls a registered handler and releases resources when it finishes.
+1. `Worker.Run` starts exactly the configured number of slot goroutines.
+2. Each slot claims one due job when idle. Empty polls wait with jitter. Database failures use bounded backoff.
+3. `Worker.execute` runs the registered handler with a deadline. It accounts for time spent claiming and reserves time to finalize before the lease expires.
+4. The slot attempts fenced finalization before polling again.
 
-## Go concept to explain
-Goroutines, context, WaitGroup, handler interfaces.
+```go
+for range w.options.Concurrency {
+    slots.Go(func() { w.runSlot(ctx, active) })
+}
+```
 
-## Failure behavior to demonstrate
-Panic, handler error or timeout must not kill the whole pool. A non-cooperative handler can occupy a slot.
+Each goroutine owns one execution slot for the life of the worker. Handlers run inside their slot, so a blocked handler occupies its capacity until it returns. An exception created by `panic` is caught at the handler boundary. Failed attempts store a fixed summary that omits any sensitive error text. A late successful return after the deadline is recorded as a timeout.
 
-## Implementation update
-After the corresponding slice lands, replace this preview with actual source paths and symbols, 3–5 clear steps describing execution, a small code excerpt if helpful, and one verified test/demo command. Record any behavior that differs from the design. No invented code or results.
+Run `go test ./internal/worker -run 'TestRunLimitsClaimsAndDrainsActiveJobs|TestHandler'` to check capacity, deadline handling, and redaction.
