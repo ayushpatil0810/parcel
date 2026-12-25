@@ -3,7 +3,7 @@
 Status: In progress.
 
 Current milestone: M0 — Repository foundation.
-Next action: add Compose PostgreSQL and the explicit migration command.
+Next action: add and validate baseline CI for Go and fresh PostgreSQL migrations.
 Last verified: 2026-12-25.
 
 ## Milestones
@@ -18,17 +18,20 @@ Last verified: 2026-12-25.
 
 ## Completed slices
 - M0 / Go module and database configuration. The module pins Go 1.27.4. `internal/config.LoadDatabase` validates the connection setting, pool limit, and query timeout. Walkthrough in [learning/01-foundation.md](learning/01-foundation.md). Commit subject `chore(repo): scaffold Go module and database configuration`.
+- M0 / PostgreSQL and migrations. Added loopback-only PostgreSQL 17.12, an explicit `cmd/migrate` command, and the initial `taskforge` schema. Walkthrough in [learning/02-storage.md](learning/02-storage.md). Commit subject `feat(storage): add local PostgreSQL and migration runner`.
 
 ## Verification log
 - Go module and configuration. `gofmt`, `go test ./internal/config`, `go build ./...`, `go test ./...`, `go vet ./...`, and `go test -race ./...` passed. The race run used w64devkit GCC because the default MinGW GCC lacks 64-bit support.
+- PostgreSQL and migrations. `docker compose config --quiet` and `docker compose up -d --wait --wait-timeout 60 postgres` passed. `SHOW server_version` returned 17.12 and `docker compose port postgres 5432` returned `127.0.0.1:5432`. Two concurrent migration binaries on a fresh database applied one version in total. `go run ./cmd/migrate` reapplied zero versions, the catalog showed schema `taskforge` at version 1, and malformed connection settings exited without leaking the test value. `go build ./...`, `go test ./...`, `go vet ./...`, and `go test -race ./...` passed.
 
 ## Decisions / deviations
 - Initial choices: PostgreSQL coordination, trusted Go handlers, HTTP producers, at-least-once attempts, finite retry budgets, per-attempt fenced leases.
 - The workspace contained the specification archive and lacked Git metadata. The supplied files are preserved in the initial commit.
 - The module uses the local name `taskforge` pending a repository hosting path.
+- PostgreSQL 17.12, pgx v5.14.0, and Goose v3.30.2 are pinned. The first concurrent migration check exposed search-path-dependent version tracking. The runner now uses `public.goose_db_version` explicitly and passed on a fresh database.
 
 ## Blockers / known limitations
-- PostgreSQL connectivity, the migration command, and workflow validation are pending.
+- Workflow validation is pending for M0.
 - Design limitations: possible duplicate external effects, single database failure domain, cooperative cancellation and strict-priority starvation.
 - Optional SDKs, dashboard, distributed quotas/fairness, Redis and tracing deferred.
 

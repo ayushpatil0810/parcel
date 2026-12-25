@@ -4,7 +4,7 @@ TaskForge is a durable, PostgreSQL-backed job execution service written in Go. I
 
 ## Development
 
-The current implementation starts with the Go module and database configuration. Use Go 1.27.4 from the repository root.
+Use Go 1.27.4 from the repository root. Docker Compose is needed for the local PostgreSQL setup.
 
 ```sh
 go build ./...
@@ -14,6 +14,20 @@ go test -race ./...
 ```
 
 Race tests require cgo and a supported C compiler. See [implementation progress](progress.md) for verified features and [walkthroughs](learning/README.md) for how the code works.
+
+### Local database
+
+Compose runs PostgreSQL 17.12 with a named data volume and a loopback-only port. The connection details below are local development fixtures. The migration command uses pgx v5.14.0 and Goose v3.30.2.
+
+```sh
+docker compose up -d --wait postgres
+export DATABASE_URL='postgres://taskforge:taskforge_local@127.0.0.1:5432/taskforge?sslmode=disable'
+go run ./cmd/migrate
+```
+
+In PowerShell, set the environment variable with `$env:DATABASE_URL = 'postgres://taskforge:taskforge_local@127.0.0.1:5432/taskforge?sslmode=disable'`. See [.env.example](.env.example) for optional settings. The Go command reads the process environment.
+
+Run migrations explicitly before starting the service. The command applies pending versions and reports how many it ran. You can rerun it to check that the database is current. Use `docker compose down` to stop the database and retain its volume.
 
 ## Specification map
 - [AGENTS.md](AGENTS.md): mandatory agent workflow, quality standards, Git rules.

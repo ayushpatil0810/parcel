@@ -1,15 +1,16 @@
 # Persistence and migrations
 
-**Status:** Pending implementation (M1). This is a design-level preview, not an explanation of existing code.
+The local database in [compose.yaml](../compose.yaml) stores data in a named volume. The first versioned migration creates the `taskforge` schema that will hold queue tables.
 
-## What it will do
-A database migration establishes the durable job and attempt tables. Store methods translate SQL rows to Go data and enforce atomic state changes.
+1. [cmd/migrate/main.go](../cmd/migrate/main.go) reads the database settings, opens a pgx-backed connection pool, and verifies connectivity with a bounded ping.
+2. [migrations/migrations.go](../migrations/migrations.go) gives Goose embedded SQL and a PostgreSQL advisory lock. The lock lets one migration process change a database at a time.
+3. Goose applies pending SQL versions transactionally and tracks them in `public.goose_db_version`. Qualifying the table keeps version tracking stable even when creating a schema named after the connecting role changes its search path. The command reports the number applied.
 
-## Go concept to explain
-Structs, pgx connection pooling, transactions, parameterized SQL.
+```go
+//go:embed *.sql
+var files embed.FS
+```
 
-## Failure behavior to demonstrate
-A transaction rollback must leave no partial job or attempt state.
+Embedding packages the SQL inside the migration executable at build time. The runner can locate migrations independently of its current working directory. A bad connection, interrupted run, or migration failure exits with an error. Connection errors omit the connection string.
 
-## Implementation update
-After the corresponding slice lands, replace this preview with actual source paths and symbols, 3–5 clear steps describing execution, a small code excerpt if helpful, and one verified test/demo command. Record any behavior that differs from the design. No invented code or results.
+Start the database and set `DATABASE_URL` using the [local database setup](../README.md#local-database). Run `go run ./cmd/migrate` twice. The second run reports `applied=0`.
