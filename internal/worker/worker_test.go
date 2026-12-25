@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"taskforge/internal/queue"
+	"taskforge/internal/retry"
 )
 
 func TestRegistryRejectsDuplicateHandlers(t *testing.T) {
@@ -110,16 +111,20 @@ func TestHandlerFailuresAreRedacted(t *testing.T) {
 		name    string
 		handler Handler
 		summary string
+		retries bool
 	}{
 		{"error", func(context.Context, queue.Job) (json.RawMessage, error) {
 			return nil, errors.New("sensitive upstream details")
-		}, "handler failed"},
+		}, "handler failed", true},
 		{"panic", func(context.Context, queue.Job) (json.RawMessage, error) {
 			panic("sensitive panic details")
-		}, "handler panicked"},
+		}, "handler panicked", true},
+		{"permanent error", func(context.Context, queue.Job) (json.RawMessage, error) {
+			return nil, Permanent(errors.New("sensitive upstream details"))
+		}, "handler permanently rejected the job", false},
 		{"invalid result", func(context.Context, queue.Job) (json.RawMessage, error) {
 			return []byte(`{`), nil
-		}, "handler returned an invalid result"},
+		}, "handler returned an invalid result", false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			var recorded queue.Completion
@@ -134,7 +139,7 @@ func TestHandlerFailuresAreRedacted(t *testing.T) {
 			}
 			w := makeWorker(t, defaultTestOptions(), store, tt.handler)
 			w.execute(t.Context(), fakeJob("error"), time.Now().Add(5*time.Second))
-			if recorded.ErrorSummary != tt.summary || recorded.Result != nil {
+			if recorded.ErrorSummary != tt.summary || recorded.Result != nil || (recorded.RetryDelay > 0) != tt.retries {
 				t.Fatalf("recorded %+v, want safe summary %q", recorded, tt.summary)
 			}
 		})
@@ -206,12 +211,13 @@ func defaultTestOptions() Options {
 		LeaseTTL: 10 * time.Second, RenewInterval: 3 * time.Second,
 		QueryTimeout: 100 * time.Millisecond, PollInterval: 20 * time.Millisecond,
 		DrainGrace: time.Second, CleanupTimeout: time.Second,
+		RetryPolicy: retry.Policy{Base: time.Second, Cap: 5 * time.Minute},
 	}
 }
 
 func fakeJob(id string) queue.Job {
 	return queue.Job{
-		ID: id, Queue: "default", Type: "noop", Status: queue.Running, Attempts: 1,
+		ID: id, Queue: "default", Type: "noop", Status: queue.Running, Attempts: 1, MaxAttempts: 3,
 		TimeoutSeconds: 5, Lease: &queue.Lease{Owner: queue.Owner{WorkerID: "test-worker", Token: id}},
 	}
 }

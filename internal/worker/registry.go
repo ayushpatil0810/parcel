@@ -13,6 +13,19 @@ import (
 // Handler executes a job and should stop promptly when its context is cancelled.
 type Handler func(ctx context.Context, job queue.Job) (json.RawMessage, error)
 
+type permanentError struct{ cause error }
+
+func (err *permanentError) Error() string { return err.cause.Error() }
+func (err *permanentError) Unwrap() error { return err.cause }
+
+// Permanent marks a handler error as ineligible for retry.
+func Permanent(err error) error {
+	if err == nil {
+		return nil
+	}
+	return &permanentError{cause: err}
+}
+
 // Registry collects handlers before the worker starts. A worker snapshots it at construction.
 type Registry struct {
 	handlers map[string]Handler

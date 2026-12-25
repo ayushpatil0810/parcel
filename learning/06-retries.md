@@ -1,15 +1,17 @@
-# Retries and dead-letter jobs
+# Retry and dead-letter
 
-**Status:** Pending implementation (M3). This is a design-level preview, not an explanation of existing code.
+[retry.Policy.Delay](../internal/retry/policy.go) calculates a delay between half and all of a capped exponential backoff. `RETRY_BASE` and `RETRY_CAP` default to one second and five minutes.
 
-## What it will do
-A retryable failure schedules a future run_at with bounded exponential delay and jitter. Permanent errors or exhausted attempts end in dead-letter.
+1. [Worker.runHandler](../internal/worker/worker.go) classifies a panic, timeout, or ordinary handler error as a retryable failure. Registrations can use [worker.Permanent](../internal/worker/registry.go) for permanent errors.
+2. The worker supplies a safe summary and a jittered delay when there is retry budget.
+3. [Store.Finish](../internal/storage/postgres/finish.go) rechecks the lease and budget. It returns the job to pending with PostgreSQL time plus the delay, or moves the job to dead-letter.
+4. The same transaction closes the attempt with its own outcome. The next claim consumes the next attempt.
 
-## Go concept to explain
-Pure functions, typed errors, injected random source and table-driven tests.
+```go
+half := ceiling / 2
+return half + sample(ceiling-half+1)
+```
 
-## Failure behavior to demonstrate
-Repeated failures are finite; duplicate external effects are possible after ambiguous completion.
+An injected sampling function lets tests verify both boundaries without relying on chance. The doubling loop checks the cap before multiplication. No active lease remains on a delayed job, and it stays ineligible until its scheduled time.
 
-## Implementation update
-After the corresponding slice lands, replace this preview with actual source paths and symbols, 3–5 clear steps describing execution, a small code excerpt if helpful, and one verified test/demo command. Record any behavior that differs from the design. No invented code or results.
+Run `go test ./internal/retry` and, with the [integration database](../README.md#postgresql-integration-tests), `go test -count=1 -tags=integration ./internal/storage/postgres -run TestFinishSchedulesRetry`. The integration test covers delayed eligibility, token replacement, and a one-attempt budget.

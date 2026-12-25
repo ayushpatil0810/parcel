@@ -16,6 +16,7 @@ import (
 
 	"taskforge/internal/config"
 	"taskforge/internal/queue"
+	"taskforge/internal/retry"
 	"taskforge/internal/storage/postgres"
 	"taskforge/internal/worker"
 )
@@ -77,6 +78,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		LeaseTTL: settings.LeaseTTL, RenewInterval: settings.RenewInterval,
 		QueryTimeout: db.QueryTimeout, PollInterval: settings.PollInterval,
 		DrainGrace: settings.DrainGrace, CleanupTimeout: settings.CleanupTimeout,
+		RetryPolicy: retry.Policy{Base: settings.RetryBase, Cap: settings.RetryCap},
 	}
 	runtime, err := worker.New(options, postgres.New(pool, db.QueryTimeout), registry, logger)
 	if err != nil {

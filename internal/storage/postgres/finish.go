@@ -7,11 +7,12 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"taskforge/internal/queue"
 )
 
-// Finish atomically closes the running job and its attempt while the lease is live.
+// Finish atomically transitions the running job and closes its attempt while the lease is live.
 // A committed cancellation request takes precedence over handler output.
 func (s *Store) Finish(ctx context.Context, id string, owner queue.Owner, output queue.Completion) (queue.Job, error) {
 	output, err := output.Normalize()
@@ -26,6 +27,7 @@ func (s *Store) Finish(ctx context.Context, id string, owner queue.Owner, output
 	if output.ErrorSummary != "" {
 		status = queue.DeadLetter
 	}
+	delay := pgtype.Interval{Valid: true, Microseconds: output.RetryDelay.Microseconds()}
 
 	ctx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
@@ -36,15 +38,25 @@ func (s *Store) Finish(ctx context.Context, id string, owner queue.Owner, output
 		}
 
 		job, err := scanJob(tx.QueryRow(ctx, `
+			WITH transition AS (
+				SELECT id, CASE
+					WHEN cancel_requested_at IS NOT NULL THEN 'cancelled'
+					WHEN $7::interval > interval '0' AND attempts < max_attempts THEN 'pending'
+					ELSE $4 END AS next_status
+				FROM taskforge.jobs
+				WHERE id = $1 AND status = 'running' AND worker_id = $2 AND lease_token = $3
+					AND lease_expires_at > statement_timestamp()
+			)
 			UPDATE taskforge.jobs j
-			SET status = CASE WHEN cancel_requested_at IS NOT NULL THEN 'cancelled' ELSE $4 END,
-				result = CASE WHEN cancel_requested_at IS NULL THEN $5::jsonb END,
-				last_error = CASE WHEN cancel_requested_at IS NULL THEN NULLIF($6, '') END,
+			SET status = t.next_status,
+				run_at = CASE WHEN t.next_status = 'pending' THEN statement_timestamp() + $7::interval ELSE j.run_at END,
+				result = CASE WHEN t.next_status = 'succeeded' THEN $5::jsonb END,
+				last_error = CASE WHEN t.next_status <> 'cancelled' THEN NULLIF($6, '') END,
 				lease_token = NULL, worker_id = NULL, lease_expires_at = NULL,
-				completed_at = statement_timestamp(), updated_at = statement_timestamp()
-			WHERE j.id = $1 AND j.status = 'running' AND j.worker_id = $2 AND j.lease_token = $3
-				AND j.lease_expires_at > statement_timestamp()
-			RETURNING `+jobColumns+jobContent, key.job, key.worker, key.token, status, output.Result, output.ErrorSummary), true)
+				completed_at = CASE WHEN t.next_status <> 'pending' THEN statement_timestamp() END,
+				updated_at = statement_timestamp()
+			FROM transition t WHERE j.id = t.id
+			RETURNING `+jobColumns+jobContent, key.job, key.worker, key.token, status, output.Result, output.ErrorSummary, delay), true)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return queue.ErrLostLease
 		}
@@ -56,16 +68,12 @@ func (s *Store) Finish(ctx context.Context, id string, owner queue.Owner, output
 			return fmt.Errorf("update running job: %w", err)
 		}
 
-		tag, err := tx.Exec(ctx, `UPDATE taskforge.job_attempts
-			SET outcome = $5, finished_at = $6, error_summary = $7
-			WHERE job_id = $1 AND worker_id = $2 AND lease_token = $3
-				AND attempt_number = $4 AND outcome = 'running'`,
-			key.job, key.worker, key.token, job.Attempts, job.Status, job.CompletedAt, job.LastError)
-		if err != nil {
-			return fmt.Errorf("close running attempt: %w", err)
+		outcome := queue.AttemptOutcome(job.Status)
+		if job.Status == queue.Pending {
+			outcome = queue.AttemptRetry
 		}
-		if tag.RowsAffected() != 1 {
-			return errors.New("running job has no matching attempt to close")
+		if err := closeAttempt(ctx, tx, key, job, outcome); err != nil {
+			return err
 		}
 		finished = job
 		return nil
@@ -74,4 +82,19 @@ func (s *Store) Finish(ctx context.Context, id string, owner queue.Owner, output
 		return queue.Job{}, fmt.Errorf("finish job: %w", err)
 	}
 	return finished, nil
+}
+
+func closeAttempt(ctx context.Context, tx pgx.Tx, key leaseKey, job queue.Job, outcome queue.AttemptOutcome) error {
+	tag, err := tx.Exec(ctx, `UPDATE taskforge.job_attempts
+		SET outcome = $5, finished_at = $6, error_summary = $7
+		WHERE job_id = $1 AND worker_id = $2 AND lease_token = $3
+			AND attempt_number = $4 AND outcome = 'running'`,
+		key.job, key.worker, key.token, job.Attempts, outcome, job.UpdatedAt, job.LastError)
+	if err != nil {
+		return fmt.Errorf("close running attempt: %w", err)
+	}
+	if tag.RowsAffected() != 1 {
+		return errors.New("running job has no matching attempt to close")
+	}
+	return nil
 }

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"taskforge/internal/queue"
+	"taskforge/internal/retry"
 )
 
 // ErrShutdownDeadline indicates that a handler exceeded the process cleanup window.
@@ -41,6 +42,7 @@ type Options struct {
 	PollInterval   time.Duration
 	DrainGrace     time.Duration
 	CleanupTimeout time.Duration
+	RetryPolicy    retry.Policy
 }
 
 // Worker runs one claim and execution loop per configured slot.
@@ -81,6 +83,9 @@ func New(options Options, store Store, registry Registry, logger *slog.Logger) (
 		if !queue.ValidName(name) {
 			return nil, fmt.Errorf("invalid worker queue name %q", name)
 		}
+	}
+	if err := options.RetryPolicy.Validate(); err != nil {
+		return nil, err
 	}
 	options.Queues = slices.Clone(options.Queues)
 	return &Worker{
@@ -226,21 +231,32 @@ func (w *Worker) runHandler(ctx context.Context, job queue.Job) queue.Completion
 	}
 	var output json.RawMessage
 	var err error
+	var permanent *permanentError
 	if ctx.Err() == nil {
 		output, err = invokeHandler(ctx, job, handler)
 	}
 	switch {
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
-		return queue.Completion{ErrorSummary: "handler deadline exceeded"}
+		return w.retryFailure(job, "handler deadline exceeded")
 	case errors.Is(ctx.Err(), context.Canceled):
-		return queue.Completion{ErrorSummary: "handler cancelled"}
+		return w.retryFailure(job, "handler cancelled")
 	case errors.Is(err, errHandlerPanic):
-		return queue.Completion{ErrorSummary: "handler panicked"}
+		return w.retryFailure(job, "handler panicked")
+	case errors.As(err, &permanent):
+		return queue.Completion{ErrorSummary: "handler permanently rejected the job"}
 	case err != nil:
-		return queue.Completion{ErrorSummary: "handler failed"}
+		return w.retryFailure(job, "handler failed")
 	default:
 		return queue.Completion{Result: output}
 	}
+}
+
+func (w *Worker) retryFailure(job queue.Job, summary string) queue.Completion {
+	output := queue.Completion{ErrorSummary: summary}
+	if job.Attempts < job.MaxAttempts {
+		output.RetryDelay = w.options.RetryPolicy.Delay(job.Attempts, rand.N[time.Duration])
+	}
+	return output
 }
 
 func invokeHandler(ctx context.Context, job queue.Job, handler Handler) (_ json.RawMessage, err error) {

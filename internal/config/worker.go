@@ -18,6 +18,8 @@ type Worker struct {
 	PollInterval   time.Duration
 	DrainGrace     time.Duration
 	CleanupTimeout time.Duration
+	RetryBase      time.Duration
+	RetryCap       time.Duration
 }
 
 // LoadWorker reads optional worker settings.
@@ -26,6 +28,7 @@ func LoadWorker(lookup func(string) (string, bool)) (Worker, error) {
 		Queues: []string{queue.DefaultQueue}, Concurrency: 8,
 		LeaseTTL: 30 * time.Second, RenewInterval: 10 * time.Second, PollInterval: 250 * time.Millisecond,
 		DrainGrace: 30 * time.Second, CleanupTimeout: 5 * time.Second,
+		RetryBase: time.Second, RetryCap: 5 * time.Minute,
 	}
 	if value, ok := lookup("WORKER_QUEUES"); ok {
 		cfg.Queues = strings.Split(value, ",")
@@ -49,6 +52,8 @@ func LoadWorker(lookup func(string) (string, bool)) (Worker, error) {
 		{"POLL_INTERVAL", &cfg.PollInterval},
 		{"SHUTDOWN_GRACE", &cfg.DrainGrace},
 		{"SHUTDOWN_CLEANUP", &cfg.CleanupTimeout},
+		{"RETRY_BASE", &cfg.RetryBase},
+		{"RETRY_CAP", &cfg.RetryCap},
 	} {
 		if value, ok := lookup(setting.key); ok {
 			duration, err := time.ParseDuration(value)
