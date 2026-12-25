@@ -84,7 +84,7 @@ func (s *Store) Get(ctx context.Context, id string) (queue.Job, error) {
 }
 
 // List returns summaries ordered newest first with a cursor for the next page.
-func (s *Store) List(ctx context.Context, filter queue.JobFilter) ([]queue.Job, *queue.JobCursor, error) {
+func (s *Store) List(ctx context.Context, filter queue.JobFilter) ([]queue.Job, *queue.TimeCursor, error) {
 	limit, err := filter.PageSize()
 	if err != nil {
 		return nil, nil, err
@@ -92,7 +92,7 @@ func (s *Store) List(ctx context.Context, filter queue.JobFilter) ([]queue.Job, 
 	var beforeTime *time.Time
 	var beforeID pgtype.UUID
 	if filter.Before != nil {
-		beforeTime = &filter.Before.CreatedAt
+		beforeTime = &filter.Before.Time
 		beforeID, err = parseID(filter.Before.ID, "cursor job id")
 		if err != nil {
 			return nil, nil, err
@@ -108,7 +108,7 @@ func (s *Store) List(ctx context.Context, filter queue.JobFilter) ([]queue.Job, 
 		ORDER BY j.created_at DESC, j.id DESC
 		LIMIT $6`, filter.Queue, filter.Status, filter.Type, beforeTime, beforeID, limit+1)
 	if err != nil {
-		return nil, nil, fmt.Errorf("query jobs: %w", err)
+		return nil, nil, databaseError("query jobs", err)
 	}
 	defer rows.Close()
 
@@ -121,11 +121,11 @@ func (s *Store) List(ctx context.Context, filter queue.JobFilter) ([]queue.Job, 
 		jobs = append(jobs, job)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, nil, fmt.Errorf("list jobs: %w", err)
+		return nil, nil, databaseError("list jobs", err)
 	}
 	if len(jobs) > limit {
 		last := jobs[limit-1]
-		return jobs[:limit:limit], &queue.JobCursor{CreatedAt: last.CreatedAt, ID: last.ID}, nil
+		return jobs[:limit:limit], &queue.TimeCursor{Time: last.CreatedAt, ID: last.ID}, nil
 	}
 	return jobs, nil, nil
 }

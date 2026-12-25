@@ -11,15 +11,16 @@ import (
 
 // HTTP configures the producer API listener and request boundary.
 type HTTP struct {
-	Addr           string
-	Token          string
-	Insecure       bool
-	RequestTimeout time.Duration
+	Addr             string
+	Token            string
+	Insecure         bool
+	RequestTimeout   time.Duration
+	WorkerStaleAfter time.Duration
 }
 
 // LoadHTTP validates listener, authentication, and request-timeout configuration.
 func LoadHTTP(lookup func(string) (string, bool)) (HTTP, error) {
-	cfg := HTTP{Addr: "127.0.0.1:8080", RequestTimeout: 5 * time.Second}
+	cfg := HTTP{Addr: "127.0.0.1:8080", RequestTimeout: 5 * time.Second, WorkerStaleAfter: 30 * time.Second}
 	if value, ok := lookup("HTTP_ADDR"); ok {
 		cfg.Addr = value
 	}
@@ -50,6 +51,12 @@ func LoadHTTP(lookup func(string) (string, bool)) (HTTP, error) {
 		cfg.RequestTimeout, err = time.ParseDuration(value)
 		if err != nil || cfg.RequestTimeout <= 0 || cfg.RequestTimeout > time.Minute {
 			return HTTP{}, errors.New("HTTP_REQUEST_TIMEOUT must be positive and at most one minute")
+		}
+	}
+	if value, ok := lookup("WORKER_STALE_AFTER"); ok {
+		cfg.WorkerStaleAfter, err = time.ParseDuration(value)
+		if err != nil || cfg.WorkerStaleAfter <= 0 || cfg.WorkerStaleAfter > 24*time.Hour {
+			return HTTP{}, errors.New("WORKER_STALE_AFTER must be positive and at most 24 hours")
 		}
 	}
 	return cfg, nil

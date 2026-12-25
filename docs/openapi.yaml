@@ -6,6 +6,28 @@ security:
   - bearerAuth: []
 paths:
   /api/v1/jobs:
+    get:
+      operationId: listJobs
+      parameters:
+        - {$ref: '#/components/parameters/PageLimit'}
+        - {$ref: '#/components/parameters/PageCursor'}
+        - {name: queue, in: query, schema: {type: string, pattern: '^[A-Za-z0-9_.-]{1,64}$'}}
+        - {name: type, in: query, schema: {type: string, pattern: '^[A-Za-z0-9_.-]{1,64}$'}}
+        - {name: status, in: query, schema: {enum: [pending, running, succeeded, dead_letter, cancelled]}}
+      responses:
+        '200':
+          description: Newest-first page of job summaries
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/Page'}
+                  - properties:
+                      items: {items: {$ref: '#/components/schemas/Job'}}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '500': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
     post:
       operationId: submitJob
       requestBody:
@@ -104,12 +126,84 @@ paths:
         '415': {$ref: '#/components/responses/Error'}
         '500': {$ref: '#/components/responses/Error'}
         '503': {$ref: '#/components/responses/Error'}
+  /api/v1/jobs/{id}/attempts:
+    parameters:
+      - {$ref: '#/components/parameters/JobID'}
+    get:
+      operationId: listAttempts
+      parameters:
+        - {$ref: '#/components/parameters/PageLimit'}
+        - {$ref: '#/components/parameters/PageCursor'}
+      responses:
+        '200':
+          description: Attempt history in attempt number order
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/Page'}
+                  - properties:
+                      items: {items: {$ref: '#/components/schemas/Attempt'}}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '500': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/queues:
+    get:
+      operationId: listQueues
+      parameters:
+        - {$ref: '#/components/parameters/PageLimit'}
+        - {$ref: '#/components/parameters/PageCursor'}
+      responses:
+        '200':
+          description: Queue counts in queue-name order
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/Page'}
+                  - properties:
+                      items: {items: {$ref: '#/components/schemas/QueueStats'}}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '500': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/workers:
+    get:
+      operationId: listWorkers
+      parameters:
+        - {$ref: '#/components/parameters/PageLimit'}
+        - {$ref: '#/components/parameters/PageCursor'}
+      responses:
+        '200':
+          description: Newest-first worker registrations and heartbeat-derived liveness
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/Page'}
+                  - properties:
+                      items: {items: {$ref: '#/components/schemas/Worker'}}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '500': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
 components:
   securitySchemes:
     bearerAuth:
       type: http
       scheme: bearer
   parameters:
+    PageLimit:
+      name: limit
+      in: query
+      schema: {type: integer, minimum: 1, maximum: 100, default: 50}
+    PageCursor:
+      name: cursor
+      in: query
+      description: The next_cursor returned by a previous page of the same query
+      schema: {type: string}
     JobID:
       name: id
       in: path
@@ -135,6 +229,45 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}
   schemas:
+    Page:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items: {type: array}
+        next_cursor: {type: [string, 'null']}
+    Attempt:
+      type: object
+      required: [job_id, attempt_number, worker_id, started_at, finished_at, outcome, error_summary]
+      properties:
+        job_id: {type: string, format: uuid}
+        attempt_number: {type: integer, minimum: 1, maximum: 25}
+        worker_id: {type: string, format: uuid}
+        started_at: {type: string, format: date-time}
+        finished_at: {type: [string, 'null'], format: date-time}
+        outcome: {enum: [running, succeeded, retry, dead_letter, cancelled, lease_expired]}
+        error_summary: {type: [string, 'null']}
+    QueueStats:
+      type: object
+      required: [queue, pending, due_pending, running, succeeded, dead_letter, cancelled, oldest_due_job_age_seconds]
+      properties:
+        queue: {type: string}
+        pending: {type: integer}
+        due_pending: {type: integer}
+        running: {type: integer}
+        succeeded: {type: integer}
+        dead_letter: {type: integer}
+        cancelled: {type: integer}
+        oldest_due_job_age_seconds: {type: number, minimum: 0}
+    Worker:
+      type: object
+      required: [id, queues, concurrency, started_at, last_seen_at, alive]
+      properties:
+        id: {type: string, format: uuid}
+        queues: {type: array, items: {type: string}}
+        concurrency: {type: integer}
+        started_at: {type: string, format: date-time}
+        last_seen_at: {type: string, format: date-time}
+        alive: {type: boolean}
     Submission:
       type: object
       additionalProperties: false

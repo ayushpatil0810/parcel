@@ -16,3 +16,9 @@ decoder.DisallowUnknownFields()
 The handler translates domain errors to JSON with the same request ID as the header. Unexpected database failures get a generic message. The API uses ordinary `net/http` handlers, and the integration tests run those handlers against PostgreSQL.
 
 With the [integration database](../README.md#postgresql-integration-tests), run `go test -count=1 -tags=integration ./internal/api -run TestHTTP`.
+
+## Reading bounded pages
+
+[The page handlers](../internal/api/pages.go) accept at most 100 items and return `next_cursor` only when another row exists. Job and worker cursors encode a timestamp and UUID, so records with equal timestamps still have a stable order. Attempt pages advance by attempt number. Queue pages advance by queue name. Job summaries omit payload and result, and attempt views omit lease tokens. Worker liveness uses the database clock and `WORKER_STALE_AFTER`.
+
+Run `go test -count=1 -tags=integration ./internal/api -run TestHTTPLists` to exercise filters, ordering, page boundaries, and invalid cursors.

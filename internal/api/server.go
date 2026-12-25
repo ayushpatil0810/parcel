@@ -24,14 +24,19 @@ type Store interface {
 	Get(context.Context, string) (queue.Job, error)
 	Cancel(context.Context, string) (queue.Job, error)
 	Replay(context.Context, string, string) (queue.Job, bool, error)
+	List(context.Context, queue.JobFilter) ([]queue.Job, *queue.TimeCursor, error)
+	ListAttempts(context.Context, string, int, int) ([]queue.Attempt, *int, error)
+	ListQueues(context.Context, string, int) ([]queue.QueueStats, *string, error)
+	ListWorkers(context.Context, *queue.TimeCursor, int, time.Duration) ([]queue.WorkerInfo, *queue.TimeCursor, error)
 }
 
 // Options configures authentication, readiness, and request deadlines.
 type Options struct {
-	Token          string
-	Insecure       bool
-	RequestTimeout time.Duration
-	Readiness      func(context.Context) error
+	Token            string
+	Insecure         bool
+	RequestTimeout   time.Duration
+	Readiness        func(context.Context) error
+	WorkerStaleAfter time.Duration
 }
 
 // Server routes authenticated HTTP requests to the durable queue.
@@ -51,12 +56,18 @@ func New(store Store, options Options, logger *slog.Logger) (*Server, error) {
 	if !options.Insecure && options.Token == "" {
 		return nil, errors.New("HTTP server requires a bearer token")
 	}
+	if options.WorkerStaleAfter == 0 {
+		options.WorkerStaleAfter = 30 * time.Second
+	}
 	s := &Server{store: store, options: options, tokenHash: sha256.Sum256([]byte(options.Token)), logger: logger, mux: http.NewServeMux()}
 	s.options.Token = ""
-	s.mux.HandleFunc("/api/v1/jobs", s.method(http.MethodPost, s.enqueue))
+	s.mux.HandleFunc("/api/v1/jobs", s.jobs)
 	s.mux.HandleFunc("/api/v1/jobs/{id}", s.method(http.MethodGet, s.getJob))
 	s.mux.HandleFunc("/api/v1/jobs/{id}/cancel", s.method(http.MethodPost, s.cancelJob))
 	s.mux.HandleFunc("/api/v1/jobs/{id}/retry", s.method(http.MethodPost, s.replayJob))
+	s.mux.HandleFunc("/api/v1/jobs/{id}/attempts", s.method(http.MethodGet, s.listAttempts))
+	s.mux.HandleFunc("/api/v1/queues", s.method(http.MethodGet, s.listQueues))
+	s.mux.HandleFunc("/api/v1/workers", s.method(http.MethodGet, s.listWorkers))
 	s.mux.HandleFunc("/healthz", s.method(http.MethodGet, s.health))
 	s.mux.HandleFunc("/readyz", s.method(http.MethodGet, s.ready))
 	s.mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {

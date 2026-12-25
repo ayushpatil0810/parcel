@@ -51,6 +51,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 
 	handler, err := api.New(store, api.Options{
 		Token: settings.Token, Insecure: settings.Insecure, RequestTimeout: settings.RequestTimeout,
+		WorkerStaleAfter: settings.WorkerStaleAfter,
 		Readiness: func(requestCtx context.Context) error {
 			if err := ctx.Err(); err != nil {
 				return err
