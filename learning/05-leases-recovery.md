@@ -21,3 +21,7 @@ Run `go test ./internal/worker -run 'TestLeaseLoss|TestRenewal'` for handler can
 [Store.Recover](../internal/storage/postgres/recovery.go) locks a bounded batch of expired jobs and skips rows other recovery transactions hold. It rechecks expiry and the token, then clears the lease and closes the attempt as `lease_expired` in the same transaction. A cancelled job becomes terminal. A job with budget gets a retry schedule, otherwise it goes to dead-letter.
 
 Each worker runs a sweep on `RECOVERY_INTERVAL`. The crash test starts a separate worker process, waits until it has entered its handler, kills it, and waits for a replacement worker to recover and complete the job. Run `go test -count=1 -tags=integration ./internal/worker -run TestRecoverAfterWorkerProcessKill`.
+
+## Reporting worker liveness
+
+[Store.Heartbeat](../internal/storage/postgres/workers.go) inserts a process ID, queue list, capacity, and PostgreSQL timestamps. Later calls advance `last_seen_at` while preserving the original `started_at`. `Worker.Run` sends the first heartbeat before claiming and stops reporting when drain starts. A worker's liveness and a job's lease have separate database records. Run `go test -count=1 -tags=integration ./internal/storage/postgres -run TestHeartbeat` to check timestamp updates.

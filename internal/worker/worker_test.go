@@ -27,6 +27,40 @@ func TestRegistryRejectsDuplicateHandlers(t *testing.T) {
 	}
 }
 
+func TestRunReportsLivenessBeforePolling(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var count atomic.Int32
+	heartbeats := make(chan int32, 2)
+	store := testStore{
+		claim: func(context.Context) (queue.Job, bool, error) {
+			if count.Load() == 0 {
+				t.Error("worker polled before initial heartbeat")
+			}
+			return queue.Job{}, false, nil
+		},
+		beat: func(ctx context.Context) error {
+			select {
+			case heartbeats <- count.Add(1):
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		},
+	}
+	opts := defaultTestOptions()
+	opts.HeartbeatInterval = 10 * time.Millisecond
+	w := makeWorker(t, opts, store, func(context.Context, queue.Job) (json.RawMessage, error) { return nil, nil })
+	done := startWorker(ctx, w)
+	if first, second := receive(t, heartbeats), receive(t, heartbeats); first != 1 || second != 2 {
+		t.Fatalf("heartbeat order = %d, %d", first, second)
+	}
+	cancel()
+	if err := receive(t, done); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestRunLimitsClaimsAndDrainsActiveJobs(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -187,6 +221,7 @@ func TestRunBoundsShutdownForUncooperativeHandler(t *testing.T) {
 type testStore struct {
 	claim  func(context.Context) (queue.Job, bool, error)
 	renew  func(context.Context) (bool, error)
+	beat   func(context.Context) error
 	finish func(context.Context, queue.Completion) (queue.Job, error)
 }
 
@@ -209,12 +244,20 @@ func (s testStore) Recover(context.Context, int, retry.Policy) (int, error) {
 	return 0, nil
 }
 
+func (s testStore) Heartbeat(ctx context.Context, _ string, _ []string, _ int) error {
+	if s.beat == nil {
+		return nil
+	}
+	return s.beat(ctx)
+}
+
 func defaultTestOptions() Options {
 	return Options{
 		ID: "test-worker", Queues: []string{"default"}, Concurrency: 1,
 		LeaseTTL: 10 * time.Second, RenewInterval: 3 * time.Second,
-		RecoveryInterval: 5 * time.Second,
-		QueryTimeout:     100 * time.Millisecond, PollInterval: 20 * time.Millisecond,
+		RecoveryInterval:  5 * time.Second,
+		HeartbeatInterval: 10 * time.Second,
+		QueryTimeout:      100 * time.Millisecond, PollInterval: 20 * time.Millisecond,
 		DrainGrace: time.Second, CleanupTimeout: time.Second,
 		RetryPolicy: retry.Policy{Base: time.Second, Cap: 5 * time.Minute},
 	}

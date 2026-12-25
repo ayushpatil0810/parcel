@@ -11,16 +11,17 @@ import (
 
 // Worker holds the worker command's environment settings.
 type Worker struct {
-	Queues           []string
-	Concurrency      int
-	LeaseTTL         time.Duration
-	RenewInterval    time.Duration
-	RecoveryInterval time.Duration
-	PollInterval     time.Duration
-	DrainGrace       time.Duration
-	CleanupTimeout   time.Duration
-	RetryBase        time.Duration
-	RetryCap         time.Duration
+	Queues            []string
+	Concurrency       int
+	LeaseTTL          time.Duration
+	RenewInterval     time.Duration
+	RecoveryInterval  time.Duration
+	HeartbeatInterval time.Duration
+	PollInterval      time.Duration
+	DrainGrace        time.Duration
+	CleanupTimeout    time.Duration
+	RetryBase         time.Duration
+	RetryCap          time.Duration
 }
 
 // LoadWorker reads optional worker settings.
@@ -28,8 +29,9 @@ func LoadWorker(lookup func(string) (string, bool)) (Worker, error) {
 	cfg := Worker{
 		Queues: []string{queue.DefaultQueue}, Concurrency: 8,
 		LeaseTTL: 30 * time.Second, RenewInterval: 10 * time.Second, PollInterval: 250 * time.Millisecond,
-		RecoveryInterval: 5 * time.Second,
-		DrainGrace:       30 * time.Second, CleanupTimeout: 5 * time.Second,
+		RecoveryInterval:  5 * time.Second,
+		HeartbeatInterval: 10 * time.Second,
+		DrainGrace:        30 * time.Second, CleanupTimeout: 5 * time.Second,
 		RetryBase: time.Second, RetryCap: 5 * time.Minute,
 	}
 	if value, ok := lookup("WORKER_QUEUES"); ok {
@@ -40,8 +42,8 @@ func LoadWorker(lookup func(string) (string, bool)) (Worker, error) {
 	}
 	if value, ok := lookup("WORKER_CONCURRENCY"); ok {
 		count, err := strconv.Atoi(value)
-		if err != nil || count < 1 || count > 256 {
-			return Worker{}, fmt.Errorf("WORKER_CONCURRENCY must be an integer between 1 and 256")
+		if err != nil || count < 1 || count > queue.MaxWorkerConcurrency {
+			return Worker{}, fmt.Errorf("WORKER_CONCURRENCY must be an integer between 1 and %d", queue.MaxWorkerConcurrency)
 		}
 		cfg.Concurrency = count
 	}
@@ -52,6 +54,7 @@ func LoadWorker(lookup func(string) (string, bool)) (Worker, error) {
 		{"LEASE_TTL", &cfg.LeaseTTL},
 		{"LEASE_RENEW_INTERVAL", &cfg.RenewInterval},
 		{"RECOVERY_INTERVAL", &cfg.RecoveryInterval},
+		{"WORKER_HEARTBEAT_INTERVAL", &cfg.HeartbeatInterval},
 		{"POLL_INTERVAL", &cfg.PollInterval},
 		{"SHUTDOWN_GRACE", &cfg.DrainGrace},
 		{"SHUTDOWN_CLEANUP", &cfg.CleanupTimeout},

@@ -14,13 +14,8 @@ import (
 // Claim assigns one due job to a free worker slot and records its attempt.
 // The boolean is false when no eligible row was available.
 func (s *Store) Claim(ctx context.Context, queues []string, workerID string, ttl time.Duration) (queue.Job, bool, error) {
-	if len(queues) == 0 || len(queues) > 64 {
-		return queue.Job{}, false, fmt.Errorf("%w: a worker must select between 1 and 64 queues", queue.ErrInvalid)
-	}
-	for _, name := range queues {
-		if !queue.ValidName(name) {
-			return queue.Job{}, false, fmt.Errorf("%w: invalid queue name", queue.ErrInvalid)
-		}
+	if err := queue.ValidateWorkerQueues(queues); err != nil {
+		return queue.Job{}, false, err
 	}
 	worker, err := parseID(workerID, "worker id")
 	if err != nil {

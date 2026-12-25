@@ -76,8 +76,9 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	options := worker.Options{
 		ID: id.String(), Queues: settings.Queues, Concurrency: settings.Concurrency,
 		LeaseTTL: settings.LeaseTTL, RenewInterval: settings.RenewInterval,
-		RecoveryInterval: settings.RecoveryInterval,
-		QueryTimeout:     db.QueryTimeout, PollInterval: settings.PollInterval,
+		RecoveryInterval:  settings.RecoveryInterval,
+		HeartbeatInterval: settings.HeartbeatInterval,
+		QueryTimeout:      db.QueryTimeout, PollInterval: settings.PollInterval,
 		DrainGrace: settings.DrainGrace, CleanupTimeout: settings.CleanupTimeout,
 		RetryPolicy: retry.Policy{Base: settings.RetryBase, Cap: settings.RetryCap},
 	}
@@ -94,7 +95,6 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		}
 		return errors.New("connect to PostgreSQL: check DATABASE_URL and database availability")
 	}
-	logger.Info("worker started", "worker_id", id, "concurrency", settings.Concurrency, "queues", settings.Queues)
 	err = runtime.Run(ctx)
 	// Closing a pool can wait for in-flight work. The process exits on hard stop.
 	hardStop = errors.Is(err, worker.ErrShutdownDeadline)

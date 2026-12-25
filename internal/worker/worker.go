@@ -30,21 +30,23 @@ type Store interface {
 	Renew(ctx context.Context, id string, owner queue.Owner, ttl time.Duration) (bool, error)
 	Finish(ctx context.Context, id string, owner queue.Owner, output queue.Completion) (queue.Job, error)
 	Recover(ctx context.Context, limit int, policy retry.Policy) (int, error)
+	Heartbeat(ctx context.Context, id string, queues []string, concurrency int) error
 }
 
 // Options configures worker identity, concurrency, and local deadlines.
 type Options struct {
-	ID               string
-	Queues           []string
-	Concurrency      int
-	LeaseTTL         time.Duration
-	RenewInterval    time.Duration
-	RecoveryInterval time.Duration
-	QueryTimeout     time.Duration
-	PollInterval     time.Duration
-	DrainGrace       time.Duration
-	CleanupTimeout   time.Duration
-	RetryPolicy      retry.Policy
+	ID                string
+	Queues            []string
+	Concurrency       int
+	LeaseTTL          time.Duration
+	RenewInterval     time.Duration
+	RecoveryInterval  time.Duration
+	HeartbeatInterval time.Duration
+	QueryTimeout      time.Duration
+	PollInterval      time.Duration
+	DrainGrace        time.Duration
+	CleanupTimeout    time.Duration
+	RetryPolicy       retry.Policy
 }
 
 // Worker runs one claim and execution loop per configured slot.
@@ -64,10 +66,8 @@ func New(options Options, store Store, registry Registry, logger *slog.Logger) (
 		return nil, errors.New("worker ID is required")
 	case len(registry.handlers) == 0:
 		return nil, errors.New("at least one job handler is required")
-	case options.Concurrency < 1 || options.Concurrency > 256:
-		return nil, errors.New("worker concurrency must be between 1 and 256")
-	case len(options.Queues) == 0 || len(options.Queues) > 64:
-		return nil, errors.New("worker must select between 1 and 64 queues")
+	case options.Concurrency < 1 || options.Concurrency > queue.MaxWorkerConcurrency:
+		return nil, fmt.Errorf("worker concurrency must be between 1 and %d", queue.MaxWorkerConcurrency)
 	case options.LeaseTTL <= 0 || options.LeaseTTL > time.Hour:
 		return nil, errors.New("worker lease TTL must be positive and at most one hour")
 	case options.RenewInterval < 10*time.Millisecond || options.RenewInterval >= options.LeaseTTL/2:
@@ -76,6 +76,8 @@ func New(options Options, store Store, registry Registry, logger *slog.Logger) (
 		return nil, errors.New("database query timeout must be positive and shorter than the renewal interval")
 	case options.RecoveryInterval < 10*time.Millisecond || options.RecoveryInterval > time.Minute:
 		return nil, errors.New("recovery interval must be between 10 milliseconds and one minute")
+	case options.HeartbeatInterval < 10*time.Millisecond || options.HeartbeatInterval > time.Minute:
+		return nil, errors.New("worker heartbeat interval must be between 10 milliseconds and one minute")
 	case options.PollInterval < 10*time.Millisecond || options.PollInterval > maxPollBackoff:
 		return nil, errors.New("worker poll interval must be between 10 milliseconds and five seconds")
 	case options.DrainGrace <= 0 || options.DrainGrace > time.Hour:
@@ -83,10 +85,8 @@ func New(options Options, store Store, registry Registry, logger *slog.Logger) (
 	case options.CleanupTimeout <= 0 || options.CleanupTimeout > time.Minute:
 		return nil, errors.New("worker cleanup timeout must be positive and at most one minute")
 	}
-	for _, name := range options.Queues {
-		if !queue.ValidName(name) {
-			return nil, fmt.Errorf("invalid worker queue name %q", name)
-		}
+	if err := queue.ValidateWorkerQueues(options.Queues); err != nil {
+		return nil, err
 	}
 	if err := options.RetryPolicy.Validate(); err != nil {
 		return nil, err
@@ -103,11 +103,23 @@ func New(options Options, store Store, registry Registry, logger *slog.Logger) (
 // Run starts the slots. Cancellation stops claims, drains handlers, and bounds cleanup.
 // The command should exit if Run returns ErrShutdownDeadline.
 func (w *Worker) Run(ctx context.Context) error {
+	if ctx.Err() != nil {
+		return nil
+	}
+	if err := w.heartbeat(ctx); err != nil {
+		if ctx.Err() != nil {
+			return nil
+		}
+		return errors.New("register worker liveness: check PostgreSQL availability and migrations")
+	}
+	w.logger.Info("worker started", "concurrency", w.options.Concurrency, "queues", w.options.Queues)
+
 	active, cancelActive := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancelActive()
 
 	var slots sync.WaitGroup
 	slots.Go(func() { w.sweepLeases(ctx) })
+	slots.Go(func() { w.reportLiveness(ctx) })
 	for range w.options.Concurrency {
 		slots.Go(func() {
 			w.runSlot(ctx, active)
@@ -137,6 +149,18 @@ func (w *Worker) Run(ctx context.Context) error {
 		return nil
 	case <-cleanup.C:
 		return ErrShutdownDeadline
+	}
+}
+
+func (w *Worker) heartbeat(ctx context.Context) error {
+	return w.store.Heartbeat(ctx, w.options.ID, w.options.Queues, w.options.Concurrency)
+}
+
+func (w *Worker) reportLiveness(ctx context.Context) {
+	for waitFor(ctx, w.options.HeartbeatInterval) {
+		if err := w.heartbeat(ctx); err != nil && ctx.Err() == nil {
+			w.logger.Warn("worker heartbeat failed")
+		}
 	}
 }
 
