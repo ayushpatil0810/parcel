@@ -2,11 +2,18 @@
 
 TaskForge is a durable, PostgreSQL-backed job execution service written in Go. It accepts jobs over HTTP and processes them with independently deployable, horizontally scalable workers. Its design prioritizes correctness, bounded concurrency, observability, and predictable recovery from failures.
 
-## Start here
-1. Extract this archive into the root of an empty Git repository (or merge these files carefully into the existing repository).
-2. Give the coding agent the instruction: **Read AGENTS.md and all files it references. Inspect the repository. Implement the next unfinished milestone in progress.md, verify it, update documentation, and create atomic local Git commits. Continue in milestone order.**
-3. Use `progress.md` to review implemented scope, evidence, pending work, and decisions.
-4. See `learning/` for concise implementation walkthroughs, updated as the actual code evolves.
+## Development
+
+The current implementation starts with the Go module and database configuration. Use Go 1.27.4 from the repository root.
+
+```sh
+go build ./...
+go test ./...
+go vet ./...
+go test -race ./...
+```
+
+Race tests require cgo and a supported C compiler. See [implementation progress](progress.md) for verified features and [walkthroughs](learning/README.md) for how the code works.
 
 ## Specification map
 - [AGENTS.md](AGENTS.md): mandatory agent workflow, quality standards, Git rules.

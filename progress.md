@@ -1,10 +1,10 @@
 # Implementation progress
 
-Status: Not started — specifications provided; no implementation or verification claimed.
+Status: In progress.
 
 Current milestone: M0 — Repository foundation.
-Next action: inspect repository, select/pin supported toolchain and dependencies, scaffold minimal module and repository checks.
-Last verified: none.
+Next action: add Compose PostgreSQL and the explicit migration command.
+Last verified: 2026-12-25.
 
 ## Milestones
 - [ ] M0 — Repository foundation
@@ -17,17 +17,18 @@ Last verified: none.
 - [ ] M7 — Optional enhancements (deferred; not part of core release gate)
 
 ## Completed slices
-None yet.
+- M0 / Go module and database configuration. The module pins Go 1.27.4. `internal/config.LoadDatabase` validates the connection setting, pool limit, and query timeout. Walkthrough in [learning/01-foundation.md](learning/01-foundation.md). Commit subject `chore(repo): scaffold Go module and database configuration`.
 
 ## Verification log
-No commands run against project code yet.
+- Go module and configuration. `gofmt`, `go test ./internal/config`, `go build ./...`, `go test ./...`, `go vet ./...`, and `go test -race ./...` passed. The race run used w64devkit GCC because the default MinGW GCC lacks 64-bit support.
 
 ## Decisions / deviations
 - Initial choices: PostgreSQL coordination, trusted Go handlers, HTTP producers, at-least-once attempts, finite retry budgets, per-attempt fenced leases.
-- Versions and existing repository state will be determined at M0.
+- The workspace contained the specification archive and lacked Git metadata. The supplied files are preserved in the initial commit.
+- The module uses the local name `taskforge` pending a repository hosting path.
 
 ## Blockers / known limitations
-- No implementation yet.
+- PostgreSQL connectivity, the migration command, and workflow validation are pending.
 - Design limitations: possible duplicate external effects, single database failure domain, cooperative cancellation and strict-priority starvation.
 - Optional SDKs, dashboard, distributed quotas/fairness, Redis and tracing deferred.
 
