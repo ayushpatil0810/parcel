@@ -76,7 +76,8 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	options := worker.Options{
 		ID: id.String(), Queues: settings.Queues, Concurrency: settings.Concurrency,
 		LeaseTTL: settings.LeaseTTL, RenewInterval: settings.RenewInterval,
-		QueryTimeout: db.QueryTimeout, PollInterval: settings.PollInterval,
+		RecoveryInterval: settings.RecoveryInterval,
+		QueryTimeout:     db.QueryTimeout, PollInterval: settings.PollInterval,
 		DrainGrace: settings.DrainGrace, CleanupTimeout: settings.CleanupTimeout,
 		RetryPolicy: retry.Policy{Base: settings.RetryBase, Cap: settings.RetryCap},
 	}

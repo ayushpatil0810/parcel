@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -72,7 +73,7 @@ func (s *Store) Finish(ctx context.Context, id string, owner queue.Owner, output
 		if job.Status == queue.Pending {
 			outcome = queue.AttemptRetry
 		}
-		if err := closeAttempt(ctx, tx, key, job, outcome); err != nil {
+		if err := closeAttempt(ctx, tx, key, job.Attempts, job.UpdatedAt, outcome, job.LastError); err != nil {
 			return err
 		}
 		finished = job
@@ -84,12 +85,12 @@ func (s *Store) Finish(ctx context.Context, id string, owner queue.Owner, output
 	return finished, nil
 }
 
-func closeAttempt(ctx context.Context, tx pgx.Tx, key leaseKey, job queue.Job, outcome queue.AttemptOutcome) error {
+func closeAttempt(ctx context.Context, tx pgx.Tx, key leaseKey, attempt int, finishedAt time.Time, outcome queue.AttemptOutcome, summary *string) error {
 	tag, err := tx.Exec(ctx, `UPDATE taskforge.job_attempts
 		SET outcome = $5, finished_at = $6, error_summary = $7
 		WHERE job_id = $1 AND worker_id = $2 AND lease_token = $3
 			AND attempt_number = $4 AND outcome = 'running'`,
-		key.job, key.worker, key.token, job.Attempts, outcome, job.UpdatedAt, job.LastError)
+		key.job, key.worker, key.token, attempt, outcome, finishedAt, summary)
 	if err != nil {
 		return fmt.Errorf("close running attempt: %w", err)
 	}

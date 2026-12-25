@@ -15,3 +15,9 @@ safeUntil.Store(&nextLimit)
 The local deadline uses elapsed time from this process. PostgreSQL evaluates actual expiry using its statement clock after acquiring the row lock. The worker keeps a lower bound so it can stop work when database ownership becomes uncertain without comparing two hosts' clocks.
 
 Run `go test ./internal/worker -run 'TestLeaseLoss|TestRenewal'` for handler cancellation and transient renewal failures. With the [integration database](../README.md#postgresql-integration-tests), run `go test -count=1 -tags=integration ./internal/storage/postgres -run TestRenew` for database fencing and cancellation observation.
+
+## Recovering an expired attempt
+
+[Store.Recover](../internal/storage/postgres/recovery.go) locks a bounded batch of expired jobs and skips rows other recovery transactions hold. It rechecks expiry and the token, then clears the lease and closes the attempt as `lease_expired` in the same transaction. A cancelled job becomes terminal. A job with budget gets a retry schedule, otherwise it goes to dead-letter.
+
+Each worker runs a sweep on `RECOVERY_INTERVAL`. The crash test starts a separate worker process, waits until it has entered its handler, kills it, and waits for a replacement worker to recover and complete the job. Run `go test -count=1 -tags=integration ./internal/worker -run TestRecoverAfterWorkerProcessKill`.

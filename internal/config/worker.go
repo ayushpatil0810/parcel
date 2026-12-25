@@ -11,15 +11,16 @@ import (
 
 // Worker holds the worker command's environment settings.
 type Worker struct {
-	Queues         []string
-	Concurrency    int
-	LeaseTTL       time.Duration
-	RenewInterval  time.Duration
-	PollInterval   time.Duration
-	DrainGrace     time.Duration
-	CleanupTimeout time.Duration
-	RetryBase      time.Duration
-	RetryCap       time.Duration
+	Queues           []string
+	Concurrency      int
+	LeaseTTL         time.Duration
+	RenewInterval    time.Duration
+	RecoveryInterval time.Duration
+	PollInterval     time.Duration
+	DrainGrace       time.Duration
+	CleanupTimeout   time.Duration
+	RetryBase        time.Duration
+	RetryCap         time.Duration
 }
 
 // LoadWorker reads optional worker settings.
@@ -27,7 +28,8 @@ func LoadWorker(lookup func(string) (string, bool)) (Worker, error) {
 	cfg := Worker{
 		Queues: []string{queue.DefaultQueue}, Concurrency: 8,
 		LeaseTTL: 30 * time.Second, RenewInterval: 10 * time.Second, PollInterval: 250 * time.Millisecond,
-		DrainGrace: 30 * time.Second, CleanupTimeout: 5 * time.Second,
+		RecoveryInterval: 5 * time.Second,
+		DrainGrace:       30 * time.Second, CleanupTimeout: 5 * time.Second,
 		RetryBase: time.Second, RetryCap: 5 * time.Minute,
 	}
 	if value, ok := lookup("WORKER_QUEUES"); ok {
@@ -49,6 +51,7 @@ func LoadWorker(lookup func(string) (string, bool)) (Worker, error) {
 	}{
 		{"LEASE_TTL", &cfg.LeaseTTL},
 		{"LEASE_RENEW_INTERVAL", &cfg.RenewInterval},
+		{"RECOVERY_INTERVAL", &cfg.RecoveryInterval},
 		{"POLL_INTERVAL", &cfg.PollInterval},
 		{"SHUTDOWN_GRACE", &cfg.DrainGrace},
 		{"SHUTDOWN_CLEANUP", &cfg.CleanupTimeout},

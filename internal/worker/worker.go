@@ -29,20 +29,22 @@ type Store interface {
 	Claim(ctx context.Context, queues []string, workerID string, ttl time.Duration) (queue.Job, bool, error)
 	Renew(ctx context.Context, id string, owner queue.Owner, ttl time.Duration) (bool, error)
 	Finish(ctx context.Context, id string, owner queue.Owner, output queue.Completion) (queue.Job, error)
+	Recover(ctx context.Context, limit int, policy retry.Policy) (int, error)
 }
 
 // Options configures worker identity, concurrency, and local deadlines.
 type Options struct {
-	ID             string
-	Queues         []string
-	Concurrency    int
-	LeaseTTL       time.Duration
-	RenewInterval  time.Duration
-	QueryTimeout   time.Duration
-	PollInterval   time.Duration
-	DrainGrace     time.Duration
-	CleanupTimeout time.Duration
-	RetryPolicy    retry.Policy
+	ID               string
+	Queues           []string
+	Concurrency      int
+	LeaseTTL         time.Duration
+	RenewInterval    time.Duration
+	RecoveryInterval time.Duration
+	QueryTimeout     time.Duration
+	PollInterval     time.Duration
+	DrainGrace       time.Duration
+	CleanupTimeout   time.Duration
+	RetryPolicy      retry.Policy
 }
 
 // Worker runs one claim and execution loop per configured slot.
@@ -72,6 +74,8 @@ func New(options Options, store Store, registry Registry, logger *slog.Logger) (
 		return nil, errors.New("worker renewal interval must be at least 10 milliseconds and below half the lease TTL")
 	case options.QueryTimeout <= 0 || options.QueryTimeout >= options.RenewInterval:
 		return nil, errors.New("database query timeout must be positive and shorter than the renewal interval")
+	case options.RecoveryInterval < 10*time.Millisecond || options.RecoveryInterval > time.Minute:
+		return nil, errors.New("recovery interval must be between 10 milliseconds and one minute")
 	case options.PollInterval < 10*time.Millisecond || options.PollInterval > maxPollBackoff:
 		return nil, errors.New("worker poll interval must be between 10 milliseconds and five seconds")
 	case options.DrainGrace <= 0 || options.DrainGrace > time.Hour:
@@ -103,6 +107,7 @@ func (w *Worker) Run(ctx context.Context) error {
 	defer cancelActive()
 
 	var slots sync.WaitGroup
+	slots.Go(func() { w.sweepLeases(ctx) })
 	for range w.options.Concurrency {
 		slots.Go(func() {
 			w.runSlot(ctx, active)

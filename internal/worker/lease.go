@@ -61,3 +61,19 @@ func (w *Worker) keepLease(
 		log.Warn("job lease lost")
 	}
 }
+
+func (w *Worker) sweepLeases(ctx context.Context) {
+	const batchSize = 64
+	for ctx.Err() == nil {
+		count, err := w.store.Recover(ctx, batchSize, w.options.RetryPolicy)
+		switch {
+		case err != nil && ctx.Err() == nil:
+			w.logger.Warn("lease recovery failed")
+		case count > 0:
+			w.logger.Info("expired jobs recovered", "count", count)
+		}
+		if !waitFor(ctx, w.options.RecoveryInterval) {
+			return
+		}
+	}
+}
