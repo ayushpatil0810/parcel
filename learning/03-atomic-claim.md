@@ -1,15 +1,17 @@
 # Claiming jobs safely
 
-**Status:** Pending implementation (M1). This is a design-level preview, not an explanation of existing code.
+[Store.Claim](../internal/storage/postgres/claim.go) reserves one due job for a worker slot. A committed claim includes the running job and its attempt-history row.
 
-## What it will do
-A worker selects a due job using row locks and updates ownership in one short transaction. SKIP LOCKED allows other workers to claim different rows.
+1. Validate the queues, worker ID, and lease duration.
+2. Select a due pending job using priority, schedule, creation time, and ID as the ordering. PostgreSQL skips rows locked by other claimants.
+3. Move the selected job to running, increment its attempts, and generate a fresh lease token with a database-clock expiry.
+4. Insert the matching attempt and return the job in the same statement.
 
-## Go concept to explain
-Transactions, concurrency, conditional updates; a mutex alone cannot coordinate independent processes.
+```sql
+ORDER BY priority DESC, run_at, created_at, id
+LIMIT 1 FOR UPDATE SKIP LOCKED
+```
 
-## Failure behavior to demonstrate
-A new attempt token fences stale writes; an empty queue is not an error.
+The row lock holds until the statement's transaction ends. The common table expressions pass rows between operations within that transaction. An attempt insert error rolls back the job update. In Go, the `(job, claimed, err)` return distinguishes an empty poll from a database failure. The store gives the statement a context deadline and releases the pool connection when its result has been scanned.
 
-## Implementation update
-After the corresponding slice lands, replace this preview with actual source paths and symbols, 3–5 clear steps describing execution, a small code excerpt if helpful, and one verified test/demo command. Record any behavior that differs from the design. No invented code or results.
+Set up the [integration database](../README.md#postgresql-integration-tests) and run `go test -count=1 -tags=integration ./internal/storage/postgres -run TestClaim`. The tests cover concurrent ownership, ordering, future jobs, queue filters, and rollback when the attempt cannot be inserted.
