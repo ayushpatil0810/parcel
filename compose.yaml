@@ -1,8 +1,14 @@
 name: taskforge
 
+x-app-environment: &app-environment
+  DATABASE_URL: postgres://taskforge:taskforge_local@postgres:5432/taskforge?sslmode=disable
+  DB_QUERY_TIMEOUT: ${TASKFORGE_DB_QUERY_TIMEOUT:-3s}
+  DB_MAX_CONNS: ${TASKFORGE_DB_MAX_CONNS:-16}
+  LOG_LEVEL: ${TASKFORGE_LOG_LEVEL:-info}
+
 services:
   postgres:
-    image: postgres:17.12-bookworm
+    image: postgres:17.12-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
     environment:
       POSTGRES_DB: taskforge
       POSTGRES_USER: taskforge
@@ -16,6 +22,63 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
+  migrate:
+    image: taskforge:local
+    build: .
+    command: ["/taskforge/migrate"]
+    environment: *app-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+  server:
+    image: taskforge:local
+    pull_policy: never
+    command: ["/taskforge/server"]
+    environment:
+      <<: *app-environment
+      HTTP_ADDR: "0.0.0.0:8080"
+      METRICS_ADDR: "0.0.0.0:9090"
+      API_TOKEN: ${TASKFORGE_API_TOKEN:-taskforge_local_api_token}
+    ports:
+      - "127.0.0.1:${TASKFORGE_HTTP_PORT:-8080}:8080"
+      - "127.0.0.1:${TASKFORGE_METRICS_PORT:-9090}:9090"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/taskforge/healthcheck", "http://127.0.0.1:9090/readyz"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    stop_grace_period: 15s
+  worker:
+    image: taskforge:local
+    pull_policy: never
+    command: ["/taskforge/worker"]
+    environment:
+      <<: *app-environment
+      METRICS_ADDR: "0.0.0.0:9091"
+      WORKER_QUEUES: ${TASKFORGE_WORKER_QUEUES:-default}
+      WORKER_CONCURRENCY: ${TASKFORGE_WORKER_CONCURRENCY:-8}
+      LEASE_TTL: ${TASKFORGE_LEASE_TTL:-30s}
+      LEASE_RENEW_INTERVAL: ${TASKFORGE_LEASE_RENEW_INTERVAL:-10s}
+      POLL_INTERVAL: ${TASKFORGE_POLL_INTERVAL:-250ms}
+      RECOVERY_INTERVAL: ${TASKFORGE_RECOVERY_INTERVAL:-5s}
+      RETRY_BASE: ${TASKFORGE_RETRY_BASE:-1s}
+      RETRY_CAP: ${TASKFORGE_RETRY_CAP:-5m}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/taskforge/healthcheck", "http://127.0.0.1:9091/readyz"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    stop_grace_period: 45s
 
 volumes:
   postgres-data:

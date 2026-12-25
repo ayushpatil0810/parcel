@@ -34,6 +34,14 @@ Choose concrete dependency versions supported in the environment; pin them in go
 - Pin database version and migration tool; include upgrade/backup notes. Do not reset volumes for routine runs. Document explicit destructive local reset separately.
 - One-command demo: start DB/migration/API/workers; submit deterministic example; inspect result; scale workers via Compose; induce failure/retry; kill a worker, recover and inspect attempts. Document actual commands/output after testing.
 
+### Container setup
+
+Run `docker compose up -d --build --wait`. The local image uses the pinned Go 1.27.4 builder and runs static binaries as UID and GID 65532. PostgreSQL must become healthy before the migration job runs. API and worker health checks require that the migration job has succeeded. Both use the loopback probe in `cmd/healthcheck`.
+
+The published API, API metrics, and database ports bind to the host loopback interface. Workers expose their operations listener inside the Compose network. To scale worker containers, run `docker compose up -d --scale worker=2`. The worker stop grace period is 45 seconds. Allow a longer external stop window if overriding the worker's shutdown timings.
+
+The Compose credentials are development fixtures. For a deployment, configure managed secrets, restrict database and operations access, and put the API behind a TLS reverse proxy. Back up PostgreSQL with a compatible `pg_dump` before schema or version upgrades. Test the restore into a separate instance, then run the migration job before rolling out new API and worker binaries. The named volume survives `docker compose down`.
+
 ## Health and logging
 Liveness indicates process running; readiness fails when DB unavailable, migrations incompatible, or draining. Use bounded DB checks. Worker readiness/liveness should reflect loop startup and draining; no dependence on instantaneous queue depth. Structured slog events: request accepted, job claimed, completed, failed, retry scheduled, lost lease, recovered, cancellation, shutdown. Log job id/type/queue, attempt, worker id, duration and correlation id where useful. Redact payload, token, credential and user-sensitive error text. No stack dumps containing secrets in API responses.
 

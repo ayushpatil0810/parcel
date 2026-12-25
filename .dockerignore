@@ -1,0 +1,7 @@
+.git
+.env
+.env.*
+bin
+benchmarks
+coverage.out
+**/__pycache__

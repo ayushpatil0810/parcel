@@ -2,6 +2,25 @@
 
 TaskForge is a durable, PostgreSQL-backed job execution service written in Go. It accepts jobs over HTTP and processes them with independently deployable, horizontally scalable workers. Its design prioritizes correctness, bounded concurrency, observability, and predictable recovery from failures.
 
+## Quick start
+
+Run from a fresh checkout with Docker Compose.
+
+```sh
+docker compose up -d --build --wait
+```
+
+Compose starts PostgreSQL, applies migrations, then starts a healthy API and worker. The API listens on `127.0.0.1:8080`. Submit a local job using the development bearer token.
+
+```sh
+curl -i -H 'Authorization: Bearer taskforge_local_api_token' \
+  -H 'Content-Type: application/json' \
+  -d '{"type":"noop","payload":{},"idempotency_key":"quick-start-1"}' \
+  http://127.0.0.1:8080/api/v1/jobs
+```
+
+Use the returned `Location` with the same bearer header to inspect the result. Run `docker compose up -d --scale worker=2` to add a worker and `docker compose down` to stop the stack and retain its data. Change `TASKFORGE_HTTP_PORT`, `TASKFORGE_METRICS_PORT`, or `TASKFORGE_DB_PORT` if a host port is already in use.
+
 ## Development
 
 Use Go 1.27.4 from the repository root. Docker Compose is needed for the local PostgreSQL setup.
@@ -16,6 +35,8 @@ go test -race ./...
 Race tests require cgo and a supported C compiler. See [implementation progress](progress.md) for verified features and [walkthroughs](learning/README.md) for how the code works.
 
 [CI](.github/workflows/ci.yml) runs these checks, checks Go formatting, and verifies first-run and repeat migrations against a fresh PostgreSQL service.
+
+GNU Make with a POSIX shell provides `build`, `fmt`, `fmt-check`, `test`, `test-race`, `test-integration`, `migrate`, `up`, and `down` targets.
 
 ### Local database
 
