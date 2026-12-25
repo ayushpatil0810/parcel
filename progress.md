@@ -3,7 +3,7 @@
 Status: In progress.
 
 Current milestone: M4 — HTTP interface.
-Next action: expose cancellation and replay over authenticated HTTP.
+Next action: add bounded list endpoints for jobs, attempt history, queues, and workers.
 Last verified: 2026-12-25.
 
 ## Milestones
@@ -33,6 +33,7 @@ Last verified: 2026-12-25.
 - M3 / Cancellation. Added immediate pending cancellation and persisted running requests. Fenced finalization and expiry honor a committed request. Walkthrough in [learning/07-cancel-replay.md](learning/07-cancel-replay.md). Commit subject `feat(storage): persist cooperative job cancellation`.
 - M3 / Replay. Dead-letter jobs can be replayed with a new identity, original lineage, and a fresh budget. Replay keys use their own uniqueness scope. Walkthrough in [learning/07-cancel-replay.md](learning/07-cancel-replay.md#replaying-a-dead-letter-job). Commit subject `feat(storage): replay dead-letter jobs idempotently`.
 - M4 / HTTP submission and inspection. Added `cmd/server`, bounded HTTP and PostgreSQL operations, bearer auth, request IDs, enqueue, detail, liveness, readiness, and the OpenAPI contract for these routes. Walkthrough in [learning/08-api.md](learning/08-api.md). Commit subject `feat(api): add authenticated job submission and inspection`.
+- M4 / HTTP cancellation and replay. Connected authenticated state changes to PostgreSQL and extended the OpenAPI contract. Walkthrough in [learning/07-cancel-replay.md](learning/07-cancel-replay.md). Commit subject `feat(api): expose cancellation and dead-letter replay`.
 
 ## Verification log
 - Go module and configuration. `gofmt`, `go test ./internal/config`, `go build ./...`, `go test ./...`, `go vet ./...`, and `go test -race ./...` passed. The race run used w64devkit GCC because the default MinGW GCC lacks 64-bit support.
@@ -51,6 +52,7 @@ Last verified: 2026-12-25.
 - Cancellation. `go test -count=3 -tags=integration ./internal/storage/postgres -run TestCancel` passed repeated requests, stale acknowledgements, and 36 completion-versus-cancellation races. Build, vet, unit, race, and tagged PostgreSQL race checks passed.
 - Replay. `go test -count=3 -tags=integration ./internal/storage/postgres -run TestReplay` verified one replay per key with twenty concurrent writers, preservation of the original job and attempts, rejection of pending jobs, and separate enqueue key scope. Build, vet, unit, race, and tagged PostgreSQL race checks passed.
 - HTTP submission and inspection. `go test -count=3 -tags=integration ./internal/api` verified auth, request validation, idempotent status codes, error envelopes, readiness responses, and lease-token redaction. `go test ./internal/api -run TestHTTPDeadline` verified request deadlines and unknown-length body limits. Build, vet, unit, race, and tagged PostgreSQL race checks passed. The pinned kin-openapi v0.154.0 CLI validated `docs/openapi.yaml`.
+- HTTP operations. `go test -count=3 -tags=integration ./internal/api -run TestHTTPCancelAndReplay` verified pending and running cancellation responses, state conflicts, required replay keys, and repeat replay results. Build, vet, unit, race, PostgreSQL race, and OpenAPI checks passed.
 
 ## Decisions / deviations
 - Initial choices: PostgreSQL coordination, trusted Go handlers, HTTP producers, at-least-once attempts, finite retry budgets, per-attempt fenced leases.

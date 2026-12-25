@@ -22,6 +22,8 @@ const requestIDHeader = "X-Request-ID"
 type Store interface {
 	Enqueue(context.Context, queue.Submission) (queue.Job, bool, error)
 	Get(context.Context, string) (queue.Job, error)
+	Cancel(context.Context, string) (queue.Job, error)
+	Replay(context.Context, string, string) (queue.Job, bool, error)
 }
 
 // Options configures authentication, readiness, and request deadlines.
@@ -53,6 +55,8 @@ func New(store Store, options Options, logger *slog.Logger) (*Server, error) {
 	s.options.Token = ""
 	s.mux.HandleFunc("/api/v1/jobs", s.method(http.MethodPost, s.enqueue))
 	s.mux.HandleFunc("/api/v1/jobs/{id}", s.method(http.MethodGet, s.getJob))
+	s.mux.HandleFunc("/api/v1/jobs/{id}/cancel", s.method(http.MethodPost, s.cancelJob))
+	s.mux.HandleFunc("/api/v1/jobs/{id}/retry", s.method(http.MethodPost, s.replayJob))
 	s.mux.HandleFunc("/healthz", s.method(http.MethodGet, s.health))
 	s.mux.HandleFunc("/readyz", s.method(http.MethodGet, s.ready))
 	s.mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {

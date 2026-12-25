@@ -37,7 +37,7 @@ func (s *Store) Replay(ctx context.Context, id, key string) (queue.Job, bool, er
 		return job, true, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
-		return queue.Job{}, false, fmt.Errorf("insert replay: %w", err)
+		return queue.Job{}, false, databaseError("insert replay", err)
 	}
 
 	var existingID, existingFingerprint string
@@ -54,12 +54,12 @@ func (s *Store) Replay(ctx context.Context, id, key string) (queue.Job, bool, er
 		return job, false, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
-		return queue.Job{}, false, fmt.Errorf("find existing replay: %w", err)
+		return queue.Job{}, false, databaseError("find existing replay", err)
 	}
 	var exists bool
 	err = s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM taskforge.jobs WHERE id = $1)`, sourceID).Scan(&exists)
 	if err != nil {
-		return queue.Job{}, false, fmt.Errorf("check replay source: %w", err)
+		return queue.Job{}, false, databaseError("check replay source", err)
 	}
 	if !exists {
 		return queue.Job{}, false, queue.ErrNotFound

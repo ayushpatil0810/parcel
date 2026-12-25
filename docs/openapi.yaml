@@ -64,6 +64,46 @@ paths:
                 properties:
                   status: {const: ready}
         '503': {$ref: '#/components/responses/Error'}
+  /api/v1/jobs/{id}/cancel:
+    parameters:
+      - {$ref: '#/components/parameters/JobID'}
+    post:
+      operationId: cancelJob
+      responses:
+        '200': {$ref: '#/components/responses/Job'}
+        '202': {$ref: '#/components/responses/Job'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '500': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/jobs/{id}/retry:
+    parameters:
+      - {$ref: '#/components/parameters/JobID'}
+    post:
+      operationId: replayJob
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [idempotency_key]
+              additionalProperties: false
+              properties:
+                idempotency_key: {type: string, minLength: 1, maxLength: 128}
+      responses:
+        '200': {$ref: '#/components/responses/Job'}
+        '201': {$ref: '#/components/responses/CreatedJob'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '413': {$ref: '#/components/responses/Error'}
+        '415': {$ref: '#/components/responses/Error'}
+        '500': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
 components:
   securitySchemes:
     bearerAuth:

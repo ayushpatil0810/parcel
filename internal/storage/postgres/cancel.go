@@ -52,7 +52,7 @@ func (s *Store) Cancel(ctx context.Context, id string) (queue.Job, error) {
 		return err
 	})
 	if err != nil {
-		return queue.Job{}, fmt.Errorf("cancel job: %w", err)
+		return queue.Job{}, databaseError("cancel job", err)
 	}
 	return cancelled, nil
 }

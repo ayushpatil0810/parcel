@@ -20,3 +20,5 @@ With the [integration database](../README.md#postgresql-integration-tests), run 
 [Store.Replay](../internal/storage/postgres/replay.go) copies payload and execution settings from a dead-letter row into a new pending job. PostgreSQL assigns the new ID, immediate schedule, and zero attempts. The new row links to the original using `replay_of`. A unique partial index on the original ID and replay key arbitrates concurrent requests. A separate statement reads the winner after a conflict and checks the replay fingerprint. The original job and its history stay available.
 
 Run `go test -count=1 -tags=integration ./internal/storage/postgres -run TestReplay`. It submits twenty concurrent replays and verifies that all receive one new ID and that the original enqueue key still resolves to the original job.
+
+[The HTTP operations](../internal/api/operations.go) expose cancellation and replay to authenticated callers. A running cancellation gets HTTP 202. Replay uses the submission response shape with the new ID and `replay_of` populated. Run `go test -count=1 -tags=integration ./internal/api -run TestHTTPCancelAndReplay` to exercise both endpoints.
