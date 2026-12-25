@@ -21,6 +21,7 @@ func TestMetricsExposeBoundedLabels(t *testing.T) {
 	metrics.Enqueued()
 	metrics.Request("/api/v1/jobs/{id}", http.MethodGet, 200, time.Millisecond)
 	metrics.AttemptStarted(2 * time.Millisecond)
+	metrics.HandlerDispatched(5 * time.Microsecond)
 	metrics.AttemptFinished(queue.AttemptSucceeded, time.Millisecond)
 	metrics.Recovered(2)
 	metrics.AttemptStopped()
@@ -59,6 +60,7 @@ func TestMetricsExposeBoundedLabels(t *testing.T) {
 		`taskforge_http_request_duration_seconds_count{method="GET",route="/api/v1/jobs/{id}",status_class="2xx"} 1`,
 		"taskforge_worker_active_jobs 0",
 		"taskforge_worker_capacity 2",
+		"taskforge_job_dispatch_delay_seconds_count 1",
 		`taskforge_queue_jobs{status="pending"} 3`,
 	} {
 		if !strings.Contains(response.Body.String(), want) {

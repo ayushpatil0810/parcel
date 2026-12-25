@@ -22,3 +22,9 @@ Run `go test ./...` for the unit checks. Follow the [PostgreSQL integration setu
 Run `python scripts/compose_smoke.py`. CI runs the script in its separate Compose job and validates OpenAPI in the Go verification job.
 
 The fresh-clone run is recorded in [progress.md](../progress.md). It verified the full script from committed sources with a new Compose database and left the checkout clean.
+
+## Measuring execution
+
+The fixed-source [report handler](../cmd/worker/report_source.go) can run a network-bound job against a configured loopback fixture. It uses the job context for its GET request and bounds the response. [The metrics registry](../internal/observability/metrics.go) exposes CPU and memory counters where supported and records the interval from a returned claim to handler dispatch. The deployment drill also times the interval from issuing the worker kill to observing the recovered job succeed.
+
+Run `go test ./cmd/worker -run TestConfiguredReportSource` to verify the fixed-source handler.

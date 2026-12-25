@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/collectors"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
 	"taskforge/internal/queue"
@@ -23,6 +24,7 @@ type Metrics struct {
 	databaseError prometheus.Counter
 	execution     prometheus.Histogram
 	queueWait     prometheus.Histogram
+	dispatchDelay prometheus.Histogram
 	requests      *prometheus.HistogramVec
 	active        prometheus.Gauge
 	queueCounts   *prometheus.GaugeVec
@@ -35,6 +37,7 @@ type Metrics struct {
 // capacity registers worker gauges. Only a designated API process enables database aggregates.
 func NewMetrics(capacity int, collectBacklog bool) *Metrics {
 	registry := prometheus.NewRegistry()
+	registry.MustRegister(collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 	counter := func(name, help string) prometheus.Counter {
 		value := prometheus.NewCounter(prometheus.CounterOpts{Namespace: "taskforge", Name: name, Help: help})
 		registry.MustRegister(value)
@@ -73,6 +76,12 @@ func NewMetrics(capacity int, collectBacklog bool) *Metrics {
 	if capacity > 0 {
 		m.active = gauge("worker_active_jobs", "Job attempts occupying this worker's slots")
 		gauge("worker_capacity", "Configured slots for this worker").Set(float64(capacity))
+		m.dispatchDelay = prometheus.NewHistogram(prometheus.HistogramOpts{
+			Namespace: "taskforge", Name: "job_dispatch_delay_seconds",
+			Help:    "Time from returned claim to dispatch of its handler",
+			Buckets: []float64{0.000001, 0.000005, 0.00001, 0.00005, 0.0001, 0.001, 0.005, 0.025, 0.1},
+		})
+		registry.MustRegister(m.dispatchDelay)
 	}
 	if collectBacklog {
 		m.queueCounts = prometheus.NewGaugeVec(prometheus.GaugeOpts{
@@ -110,6 +119,9 @@ func (m *Metrics) AttemptStarted(wait time.Duration) {
 
 // AttemptStopped releases the active slot gauge.
 func (m *Metrics) AttemptStopped() { m.active.Dec() }
+
+// HandlerDispatched records the delay between returned claim and local handler dispatch.
+func (m *Metrics) HandlerDispatched(delay time.Duration) { m.dispatchDelay.Observe(delay.Seconds()) }
 
 // AttemptFinished records a committed handler outcome.
 func (m *Metrics) AttemptFinished(outcome queue.AttemptOutcome, elapsed time.Duration) {

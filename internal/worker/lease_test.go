@@ -27,7 +27,7 @@ func TestLeaseLossCancelsHandlerWithoutFinalizing(t *testing.T) {
 		}
 		return nil, ctx.Err()
 	})
-	if !w.execute(t.Context(), fakeJob("lost"), time.Now().Add(options.LeaseTTL)) {
+	if !w.execute(t.Context(), fakeJob("lost"), time.Now().Add(options.LeaseTTL), time.Now()) {
 		t.Fatal("worker treated lost ownership as a database failure")
 	}
 }
@@ -57,7 +57,7 @@ func TestRenewalRetriesAndSignalsCancellation(t *testing.T) {
 		<-ctx.Done()
 		return nil, ctx.Err()
 	})
-	w.execute(t.Context(), fakeJob("cancelled"), time.Now().Add(options.LeaseTTL))
+	w.execute(t.Context(), fakeJob("cancelled"), time.Now().Add(options.LeaseTTL), time.Now())
 	if calls < 2 || !finished {
 		t.Fatalf("renewal attempts=%d, finalized=%t", calls, finished)
 	}

@@ -144,13 +144,16 @@ def verify(stack):
     crashed = stack.submit("crash", 3500)
     stack.wait_job(crashed, "running")
     wait_for("worker to enter the claimed attempt", lambda: crashed in stack.compose("logs", "--no-color", "worker", capture=True))
+    kill_started = time.perf_counter()
     stack.compose("kill", "worker")
     stack.compose("up", "-d", "--wait", "worker")
     stack.wait_job(crashed, "succeeded")
+    kill_to_completion = time.perf_counter() - kill_started
     history = stack.history(crashed)
     require([attempt["outcome"] for attempt in history] == ["lease_expired", "succeeded"] and
             history[0]["worker_id"] != history[1]["worker_id"], "Crash did not recover under a new owner")
-    print("Crash: a killed worker's expired attempt was recovered by a new process.", flush=True)
+    print(f"Crash: a killed worker's expired attempt was recovered by a new process. "
+          f"Kill command to observed completion: {kill_to_completion:.3f} seconds.", flush=True)
 
     draining = stack.submit("drain", 2500)
     stack.wait_job(draining, "running")

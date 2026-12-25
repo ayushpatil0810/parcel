@@ -143,7 +143,7 @@ func TestHandlerDeadlineOverridesLateSuccess(t *testing.T) {
 	})
 	job := fakeJob("timeout")
 	job.TimeoutSeconds = 1
-	w.execute(t.Context(), job, time.Now().Add(5*time.Second))
+	w.execute(t.Context(), job, time.Now().Add(5*time.Second), time.Now())
 }
 
 func TestHandlerFailuresAreRedacted(t *testing.T) {
@@ -178,7 +178,7 @@ func TestHandlerFailuresAreRedacted(t *testing.T) {
 				},
 			}
 			w := makeWorker(t, defaultTestOptions(), store, tt.handler)
-			w.execute(t.Context(), fakeJob("error"), time.Now().Add(5*time.Second))
+			w.execute(t.Context(), fakeJob("error"), time.Now().Add(5*time.Second), time.Now())
 			if recorded.ErrorSummary != tt.summary || recorded.Result != nil || (recorded.RetryDelay > 0) != tt.retries {
 				t.Fatalf("recorded %+v, want safe summary %q", recorded, tt.summary)
 			}

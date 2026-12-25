@@ -37,6 +37,7 @@ type Store interface {
 type Observer interface {
 	AttemptStarted(wait time.Duration)
 	AttemptStopped()
+	HandlerDispatched(delay time.Duration)
 	AttemptFinished(outcome queue.AttemptOutcome, elapsed time.Duration)
 	DatabaseError()
 	LeaseLost()
@@ -189,6 +190,7 @@ func (w *Worker) runSlot(claimCtx, activeCtx context.Context) {
 	for claimCtx.Err() == nil {
 		claimStarted := time.Now()
 		job, claimed, err := w.store.Claim(claimCtx, w.options.Queues, w.options.ID, w.options.LeaseTTL)
+		claimReturned := time.Now()
 		switch {
 		case err != nil:
 			if claimCtx.Err() != nil {
@@ -206,7 +208,7 @@ func (w *Worker) runSlot(claimCtx, activeCtx context.Context) {
 				return
 			}
 		default:
-			if w.execute(activeCtx, job, claimStarted.Add(w.options.LeaseTTL)) {
+			if w.execute(activeCtx, job, claimStarted.Add(w.options.LeaseTTL), claimReturned) {
 				backoff = w.options.PollInterval
 			} else {
 				if !waitForPoll(claimCtx, backoff) {
@@ -218,7 +220,7 @@ func (w *Worker) runSlot(claimCtx, activeCtx context.Context) {
 	}
 }
 
-func (w *Worker) execute(activeCtx context.Context, job queue.Job, leaseDeadline time.Time) bool {
+func (w *Worker) execute(activeCtx context.Context, job queue.Job, leaseDeadline, claimReturned time.Time) bool {
 	log := w.logger.With("job_id", job.ID, "queue", job.Queue, "type", job.Type, "attempt", job.Attempts)
 	if job.Lease == nil {
 		log.Error("claim returned without a lease")
@@ -244,6 +246,9 @@ func (w *Worker) execute(activeCtx context.Context, job queue.Job, leaseDeadline
 		stopRenew()
 		<-renewalDone
 	}()
+	if w.options.Observer != nil {
+		w.options.Observer.HandlerDispatched(time.Since(claimReturned))
+	}
 	output := w.runHandler(handlerCtx, job)
 	cancelHandler()
 
