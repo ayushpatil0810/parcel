@@ -1,15 +1,16 @@
 # Cancellation and replay
 
-**Status:** Pending implementation (M3). This is a design-level preview, not an explanation of existing code.
+[Store.Cancel](../internal/storage/postgres/cancel.go) records an operator's cancellation in PostgreSQL. It locks the job before deciding how to proceed.
 
-## What it will do
-Pending jobs cancel immediately; running jobs receive a persisted cancellation request. Replay creates a new job linked to the old dead-letter row.
+1. A pending job becomes cancelled immediately. Repeating the request keeps its original timestamps.
+2. A running job keeps its lease and gains `cancel_requested_at`. Renewal reports the request to the handler's worker.
+3. [Store.Finish](../internal/storage/postgres/finish.go) and cancellation compete for the same row lock. A committed request makes the current owner finalize as cancelled. If completion wins, cancellation returns a state conflict.
+4. [Store.Recover](../internal/storage/postgres/recovery.go) makes an expired, cancellation-requested job terminal and closes the expired attempt.
 
-## Go concept to explain
-Context cancellation, conditional state transitions, immutable history.
+```sql
+SELECT ... FROM taskforge.jobs WHERE id = $1 FOR UPDATE
+```
 
-## Failure behavior to demonstrate
-Cancellation is cooperative and cannot undo external effects. Replaying the same request key must not create duplicates.
+Row locking serializes changes across worker and producer processes. A cancelled handler must cooperate with its context. Already committed effects outside the queue can persist.
 
-## Implementation update
-After the corresponding slice lands, replace this preview with actual source paths and symbols, 3–5 clear steps describing execution, a small code excerpt if helpful, and one verified test/demo command. Record any behavior that differs from the design. No invented code or results.
+With the [integration database](../README.md#postgresql-integration-tests), run `go test -count=1 -tags=integration ./internal/storage/postgres -run TestCancel` to verify idempotence, stale acknowledgement fencing, and competing completion.

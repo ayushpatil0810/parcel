@@ -3,7 +3,7 @@
 Status: In progress.
 
 Current milestone: M3 — Reliability.
-Next action: persist pending and running cancellation requests and verify cancellation races.
+Next action: implement dead-letter replay with separate request idempotency and lineage.
 Last verified: 2026-12-25.
 
 ## Milestones
@@ -30,6 +30,7 @@ Last verified: 2026-12-25.
 - M3 / Retry policy and dead-letter. Added capped equal jitter, worker error classification, delayed retries, and database-enforced attempt budgets. Walkthrough in [learning/06-retries.md](learning/06-retries.md). Commit subject `feat(worker): schedule bounded retries and terminal failures`.
 - M3 / Crash recovery. Every worker sweeps bounded batches of expired leases. The store uses row locking to recover each attempt once and closes its history atomically with retry, dead-letter, or cancellation. Walkthrough in [learning/05-leases-recovery.md](learning/05-leases-recovery.md#recovering-an-expired-attempt). Commit subject `feat(worker): recover expired attempts with concurrent sweeps`.
 - M3 / Worker liveness. Each process registers its queue selection and capacity before polling, updates a database-clock heartbeat, and stops reporting during drain. Walkthrough in [learning/05-leases-recovery.md](learning/05-leases-recovery.md#reporting-worker-liveness). Commit subject `feat(worker): persist process registration and heartbeats`.
+- M3 / Cancellation. Added immediate pending cancellation and persisted running requests. Fenced finalization and expiry honor a committed request. Walkthrough in [learning/07-cancel-replay.md](learning/07-cancel-replay.md). Commit subject `feat(storage): persist cooperative job cancellation`.
 
 ## Verification log
 - Go module and configuration. `gofmt`, `go test ./internal/config`, `go build ./...`, `go test ./...`, `go vet ./...`, and `go test -race ./...` passed. The race run used w64devkit GCC because the default MinGW GCC lacks 64-bit support.
@@ -45,6 +46,7 @@ Last verified: 2026-12-25.
 - Retry policy. `go test ./internal/retry ./internal/worker` verified jitter bounds, saturation, redaction, and permanent error classification. `go test -count=3 -tags=integration ./internal/storage/postgres -run TestFinish` verified delayed eligibility, stale ownership after a retry, one-attempt and two-attempt budgets, and attempt outcomes. Full build, vet, unit, race, and tagged PostgreSQL race checks passed.
 - Crash recovery. `go test -count=3 -tags=integration ./internal/storage/postgres ./internal/worker -run TestRecover` passed four competing sweeps and three separate-process kill drills. A replacement worker waited for expiry, closed the first attempt as `lease_expired`, then succeeded on attempt two. Build, vet, unit, race, and tagged PostgreSQL race checks passed.
 - Worker liveness. `go test -count=3 ./internal/worker -run TestRunReportsLiveness` verified initial and periodic heartbeats. `go test -count=3 -tags=integration ./internal/storage/postgres -run TestHeartbeat` checked timestamps and process metadata in PostgreSQL. Build, vet, unit, race, and tagged PostgreSQL race checks passed.
+- Cancellation. `go test -count=3 -tags=integration ./internal/storage/postgres -run TestCancel` passed repeated requests, stale acknowledgements, and 36 completion-versus-cancellation races. Build, vet, unit, race, and tagged PostgreSQL race checks passed.
 
 ## Decisions / deviations
 - Initial choices: PostgreSQL coordination, trusted Go handlers, HTTP producers, at-least-once attempts, finite retry budgets, per-attempt fenced leases.
@@ -54,7 +56,7 @@ Last verified: 2026-12-25.
 
 ## Blockers / known limitations
 - The workflow has been validated locally. No hosted CI run exists for the local Git repository.
-- Cancellation requests and replay are pending.
+- Dead-letter replay is pending.
 - Design limitations: possible duplicate external effects, single database failure domain, cooperative cancellation and strict-priority starvation.
 - Optional SDKs, dashboard, distributed quotas/fairness, Redis and tracing deferred.
 
