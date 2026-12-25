@@ -48,6 +48,25 @@ docker compose exec -T postgres psql -U taskforge -d taskforge -c "SELECT id, st
 
 The trusted `noop` handler returns `{"ok": true}`. You can run another worker process against the same database. Set `WORKER_CONCURRENCY` and the comma-separated `WORKER_QUEUES` per process. The [environment example](.env.example) includes polling, lease, and shutdown defaults.
 
+### Local HTTP API
+
+Run migrations first. With `DATABASE_URL` set, start the API in loopback development mode.
+
+```sh
+DEV_INSECURE=true go run ./cmd/server
+```
+
+In PowerShell, set `$env:DEV_INSECURE = 'true'` before `go run ./cmd/server`. For a bearer-authenticated deployment, set `API_TOKEN` and leave `DEV_INSECURE` false. Protect traffic with a TLS reverse proxy and keep operational endpoints on a private network.
+
+```sh
+curl -i -H 'Content-Type: application/json' \
+  -d '{"type":"noop","payload":{},"idempotency_key":"local-noop-1"}' \
+  http://127.0.0.1:8080/api/v1/jobs
+curl http://127.0.0.1:8080/api/v1/jobs/<id>
+```
+
+Replace `<id>` with the returned job ID. Bearer-authenticated requests also include `Authorization: Bearer $API_TOKEN`. See the [OpenAPI contract](docs/openapi.yaml) for implemented routes.
+
 ### PostgreSQL integration tests
 
 Use a dedicated PostgreSQL test instance with a `CREATEDB` role. The tests create and remove individually named databases on that instance and fail if their database URL is missing.

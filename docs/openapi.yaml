@@ -1,0 +1,148 @@
+openapi: 3.1.0
+info:
+  title: TaskForge API
+  version: 1.0.0
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/jobs:
+    post:
+      operationId: submitJob
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Submission'}
+      responses:
+        '200': {$ref: '#/components/responses/Job'}
+        '201': {$ref: '#/components/responses/CreatedJob'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '413': {$ref: '#/components/responses/Error'}
+        '415': {$ref: '#/components/responses/Error'}
+        '500': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/jobs/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/JobID'}
+    get:
+      operationId: inspectJob
+      responses:
+        '200': {$ref: '#/components/responses/Job'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '500': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /healthz:
+    get:
+      operationId: liveness
+      security: []
+      responses:
+        '200':
+          description: Process is live
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: {const: ok}
+  /readyz:
+    get:
+      operationId: readiness
+      security: []
+      responses:
+        '200':
+          description: API is ready
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: {const: ready}
+        '503': {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  parameters:
+    JobID:
+      name: id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+  responses:
+    Job:
+      description: Job returned
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/JobDetail'}
+    CreatedJob:
+      description: Job created
+      headers:
+        Location:
+          schema: {type: string, format: uri-reference}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/JobDetail'}
+    Error:
+      description: Request failed
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+  schemas:
+    Submission:
+      type: object
+      additionalProperties: false
+      required: [type, payload]
+      properties:
+        type: {type: string, pattern: '^[A-Za-z0-9_.-]{1,64}$'}
+        queue: {type: [string, 'null'], pattern: '^[A-Za-z0-9_.-]{1,64}$', default: default}
+        payload: {type: object, description: Normalized payload can occupy at most 128 KiB}
+        priority: {type: [integer, 'null'], minimum: 0, maximum: 9, default: 5}
+        max_attempts: {type: [integer, 'null'], minimum: 1, maximum: 25, default: 3}
+        timeout_seconds: {type: [integer, 'null'], minimum: 1, maximum: 3600, default: 60}
+        run_at: {type: [string, 'null'], format: date-time, description: Defaults to database time}
+        idempotency_key: {type: [string, 'null'], minLength: 1, maxLength: 128}
+    Job:
+      type: object
+      required: [id, type, queue, status, priority, attempts, max_attempts, timeout_seconds, run_at, created_at, updated_at, completed_at, cancel_requested_at, last_error, replay_of]
+      properties:
+        id: {type: string, format: uuid}
+        type: {type: string}
+        queue: {type: string}
+        status: {enum: [pending, running, succeeded, dead_letter, cancelled]}
+        priority: {type: integer}
+        attempts: {type: integer}
+        max_attempts: {type: integer}
+        timeout_seconds: {type: integer}
+        run_at: {type: string, format: date-time}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        completed_at: {type: [string, 'null'], format: date-time}
+        cancel_requested_at: {type: [string, 'null'], format: date-time}
+        last_error: {type: [string, 'null']}
+        replay_of: {type: [string, 'null'], format: uuid}
+    JobDetail:
+      allOf:
+        - {$ref: '#/components/schemas/Job'}
+        - type: object
+          required: [result]
+          properties:
+            payload: {type: object}
+            result: {}
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, request_id]
+          properties:
+            code: {type: string}
+            message: {type: string}
+            request_id: {type: string, format: uuid}

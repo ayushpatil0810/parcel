@@ -47,7 +47,7 @@ func (s *Store) Enqueue(ctx context.Context, input queue.Submission) (queue.Job,
 		if errors.As(err, &pgErr) && (pgErr.Code == "22P05" || pgErr.Code == "22003") {
 			return queue.Job{}, false, fmt.Errorf("%w: payload contains a value PostgreSQL cannot store", queue.ErrInvalid)
 		}
-		return queue.Job{}, false, fmt.Errorf("insert job: %w", err)
+		return queue.Job{}, false, databaseError("insert job", err)
 	}
 
 	// The conflicting insert may have waited for a transaction outside its snapshot.
@@ -59,7 +59,7 @@ func (s *Store) Enqueue(ctx context.Context, input queue.Submission) (queue.Job,
 		return queue.Job{}, false, queue.ErrIdempotencyConflict
 	}
 	if err != nil {
-		return queue.Job{}, false, fmt.Errorf("read existing job: %w", err)
+		return queue.Job{}, false, databaseError("read existing job", err)
 	}
 	return job, false, nil
 }
@@ -78,7 +78,7 @@ func (s *Store) Get(ctx context.Context, id string) (queue.Job, error) {
 		return queue.Job{}, queue.ErrNotFound
 	}
 	if err != nil {
-		return queue.Job{}, fmt.Errorf("get job: %w", err)
+		return queue.Job{}, databaseError("get job", err)
 	}
 	return job, nil
 }

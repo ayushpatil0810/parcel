@@ -12,7 +12,6 @@ import (
 	"syscall"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"taskforge/internal/config"
 	"taskforge/internal/queue"
@@ -54,17 +53,9 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		return err
 	}
 
-	poolConfig, err := pgxpool.ParseConfig(db.URL)
+	pool, err := postgres.OpenPool(ctx, db.URL, db.MaxConns, db.QueryTimeout)
 	if err != nil {
-		return errors.New("DATABASE_URL is not a valid PostgreSQL connection string")
-	}
-	poolConfig.MaxConns = int32(db.MaxConns)
-	poolConfig.MinConns = 0
-	poolConfig.MinIdleConns = 0
-	poolConfig.ConnConfig.ConnectTimeout = db.QueryTimeout
-	pool, err := pgxpool.NewWithConfig(ctx, poolConfig)
-	if err != nil {
-		return errors.New("initialize PostgreSQL pool")
+		return err
 	}
 	hardStop := false
 	defer func() {

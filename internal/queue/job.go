@@ -16,6 +16,8 @@ var (
 	ErrIdempotencyConflict = errors.New("idempotency key already used with different input")
 	// ErrInvalidTransition marks an operation rejected by the job's current state.
 	ErrInvalidTransition = errors.New("job state does not allow this operation")
+	// ErrUnavailable marks temporary unavailability of the durable queue.
+	ErrUnavailable = errors.New("queue storage is unavailable")
 	// ErrLostLease marks an expired, changed, or missing attempt owner.
 	ErrLostLease = errors.New("job lease lost")
 )
