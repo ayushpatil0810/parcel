@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"taskforge/internal/queue"
+	"parcel/internal/queue"
 )
 
 // Finish atomically transitions the running job and closes its attempt while the lease is live.
@@ -44,11 +44,11 @@ func (s *Store) Finish(ctx context.Context, id string, owner queue.Owner, output
 					WHEN cancel_requested_at IS NOT NULL THEN 'cancelled'
 					WHEN $7::interval > interval '0' AND attempts < max_attempts THEN 'pending'
 					ELSE $4 END AS next_status
-				FROM taskforge.jobs
+				FROM parcel.jobs
 				WHERE id = $1 AND status = 'running' AND worker_id = $2 AND lease_token = $3
 					AND lease_expires_at > statement_timestamp()
 			)
-			UPDATE taskforge.jobs j
+			UPDATE parcel.jobs j
 			SET status = t.next_status,
 				run_at = CASE WHEN t.next_status = 'pending' THEN statement_timestamp() + $7::interval ELSE j.run_at END,
 				result = CASE WHEN t.next_status = 'succeeded' THEN $5::jsonb END,
@@ -86,7 +86,7 @@ func (s *Store) Finish(ctx context.Context, id string, owner queue.Owner, output
 }
 
 func closeAttempt(ctx context.Context, tx pgx.Tx, key leaseKey, attempt int, finishedAt time.Time, outcome queue.AttemptOutcome, summary *string) error {
-	tag, err := tx.Exec(ctx, `UPDATE taskforge.job_attempts
+	tag, err := tx.Exec(ctx, `UPDATE parcel.job_attempts
 		SET outcome = $5, finished_at = $6, error_summary = $7
 		WHERE job_id = $1 AND worker_id = $2 AND lease_token = $3
 			AND attempt_number = $4 AND outcome = 'running'`,

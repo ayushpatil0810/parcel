@@ -9,7 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"taskforge/internal/queue"
+	"parcel/internal/queue"
 )
 
 // Replay makes a new pending job from a dead-letter job under a separate key scope.
@@ -27,10 +27,10 @@ func (s *Store) Replay(ctx context.Context, id, key string) (queue.Job, bool, er
 	ctx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
 
-	job, err := scanJob(s.pool.QueryRow(ctx, `INSERT INTO taskforge.jobs AS j
+	job, err := scanJob(s.pool.QueryRow(ctx, `INSERT INTO parcel.jobs AS j
 		(queue, type, payload, priority, max_attempts, timeout_seconds, replay_of, replay_request_key, replay_fingerprint)
 		SELECT queue, type, payload, priority, max_attempts, timeout_seconds, id, $2, $3
-		FROM taskforge.jobs WHERE id = $1 AND status = 'dead_letter'
+		FROM parcel.jobs WHERE id = $1 AND status = 'dead_letter'
 		ON CONFLICT (replay_of, replay_request_key) WHERE replay_request_key IS NOT NULL DO NOTHING
 		RETURNING `+jobColumns+jobContent, sourceID, key, fingerprint), true)
 	if err == nil {
@@ -41,7 +41,7 @@ func (s *Store) Replay(ctx context.Context, id, key string) (queue.Job, bool, er
 	}
 
 	var existingID, existingFingerprint string
-	err = s.pool.QueryRow(ctx, `SELECT id::text, replay_fingerprint FROM taskforge.jobs
+	err = s.pool.QueryRow(ctx, `SELECT id::text, replay_fingerprint FROM parcel.jobs
 		WHERE replay_of = $1 AND replay_request_key = $2`, sourceID, key).Scan(&existingID, &existingFingerprint)
 	if err == nil {
 		if existingFingerprint != fingerprint {
@@ -57,7 +57,7 @@ func (s *Store) Replay(ctx context.Context, id, key string) (queue.Job, bool, er
 		return queue.Job{}, false, databaseError("find existing replay", err)
 	}
 	var exists bool
-	err = s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM taskforge.jobs WHERE id = $1)`, sourceID).Scan(&exists)
+	err = s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM parcel.jobs WHERE id = $1)`, sourceID).Scan(&exists)
 	if err != nil {
 		return queue.Job{}, false, databaseError("check replay source", err)
 	}

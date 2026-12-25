@@ -1,4 +1,4 @@
-// Command server runs the TaskForge producer API.
+// Command server runs the Parcel producer API.
 package main
 
 import (
@@ -13,11 +13,11 @@ import (
 	"syscall"
 	"time"
 
-	"taskforge/internal/api"
-	"taskforge/internal/config"
-	"taskforge/internal/observability"
-	"taskforge/internal/storage/postgres"
-	"taskforge/migrations"
+	"parcel/internal/api"
+	"parcel/internal/config"
+	"parcel/internal/observability"
+	"parcel/internal/storage/postgres"
+	"parcel/migrations"
 )
 
 func main() {

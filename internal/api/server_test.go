@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"taskforge/internal/queue"
+	"parcel/internal/queue"
 )
 
 func TestHTTPLogsUseRouteTemplatesAndRedactInputs(t *testing.T) {

@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"taskforge/internal/queue"
+	"parcel/internal/queue"
 )
 
 // Store uses a caller-owned PostgreSQL pool and bounds each operation.

@@ -7,7 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"taskforge/internal/queue"
+	"parcel/internal/queue"
 )
 
 type submitRequest struct {

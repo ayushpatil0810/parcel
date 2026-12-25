@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"taskforge/internal/queue"
+	"parcel/internal/queue"
 )
 
 // ListAttempts returns ascending attempt history and a cursor when another page exists.
@@ -28,7 +28,7 @@ func (s *Store) ListAttempts(ctx context.Context, id string, after, limit int) (
 	defer cancel()
 
 	var found bool
-	err = s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM taskforge.jobs WHERE id = $1)`, jobID).Scan(&found)
+	err = s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM parcel.jobs WHERE id = $1)`, jobID).Scan(&found)
 	if err != nil {
 		return nil, nil, databaseError("check attempt history job", err)
 	}
@@ -36,7 +36,7 @@ func (s *Store) ListAttempts(ctx context.Context, id string, after, limit int) (
 		return nil, nil, queue.ErrNotFound
 	}
 	rows, err := s.pool.Query(ctx, `SELECT job_id::text, attempt_number, worker_id::text, started_at, finished_at, outcome, error_summary
-		FROM taskforge.job_attempts WHERE job_id = $1 AND attempt_number > $2 ORDER BY attempt_number LIMIT $3`,
+		FROM parcel.job_attempts WHERE job_id = $1 AND attempt_number > $2 ORDER BY attempt_number LIMIT $3`,
 		jobID, after, limit+1)
 	if err != nil {
 		return nil, nil, databaseError("query attempt history", err)
@@ -71,7 +71,7 @@ func (s *Store) ListQueues(ctx context.Context, after string, limit int) ([]queu
 	defer cancel()
 
 	rows, err := s.pool.Query(ctx, `WITH names AS MATERIALIZED (
-			SELECT DISTINCT queue FROM taskforge.jobs WHERE queue > $1 ORDER BY queue LIMIT $2
+			SELECT DISTINCT queue FROM parcel.jobs WHERE queue > $1 ORDER BY queue LIMIT $2
 		)
 		SELECT n.queue, count(*) FILTER (WHERE j.status = 'pending'),
 			count(*) FILTER (WHERE j.status = 'pending' AND j.run_at <= statement_timestamp()),
@@ -81,7 +81,7 @@ func (s *Store) ListQueues(ctx context.Context, after string, limit int) ([]queu
 			count(*) FILTER (WHERE j.status = 'cancelled'),
 			COALESCE(EXTRACT(epoch FROM (statement_timestamp() - min(j.run_at) FILTER (
 				WHERE j.status = 'pending' AND j.run_at <= statement_timestamp()))), 0)::double precision
-		FROM names n JOIN taskforge.jobs j ON j.queue = n.queue GROUP BY n.queue ORDER BY n.queue`, after, limit+1)
+		FROM names n JOIN parcel.jobs j ON j.queue = n.queue GROUP BY n.queue ORDER BY n.queue`, after, limit+1)
 	if err != nil {
 		return nil, nil, databaseError("query queue counts", err)
 	}
@@ -122,7 +122,7 @@ func (s *Store) ListWorkers(ctx context.Context, before *queue.TimeCursor, limit
 	stale := pgtype.Interval{Microseconds: staleAfter.Microseconds(), Valid: true}
 	rows, err := s.pool.Query(ctx, `SELECT id::text, queues, concurrency, started_at, last_seen_at,
 			last_seen_at > statement_timestamp() - $3::interval
-		FROM taskforge.workers WHERE ($1::timestamptz IS NULL OR (started_at, id) < ($1, $2))
+		FROM parcel.workers WHERE ($1::timestamptz IS NULL OR (started_at, id) < ($1, $2))
 		ORDER BY started_at DESC, id DESC LIMIT $4`, beforeTime, beforeID, stale, limit+1)
 	if err != nil {
 		return nil, nil, databaseError("query workers", err)

@@ -3,7 +3,7 @@ package api
 import (
 	"net/http"
 
-	"taskforge/internal/queue"
+	"parcel/internal/queue"
 )
 
 func (s *Server) cancelJob(w http.ResponseWriter, r *http.Request) {

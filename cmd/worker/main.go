@@ -1,4 +1,4 @@
-// Command worker runs TaskForge's trusted example handlers.
+// Command worker runs Parcel's trusted example handlers.
 package main
 
 import (
@@ -13,13 +13,13 @@ import (
 
 	"github.com/google/uuid"
 
-	"taskforge/internal/config"
-	"taskforge/internal/observability"
-	"taskforge/internal/queue"
-	"taskforge/internal/retry"
-	"taskforge/internal/storage/postgres"
-	"taskforge/internal/worker"
-	"taskforge/migrations"
+	"parcel/internal/config"
+	"parcel/internal/observability"
+	"parcel/internal/queue"
+	"parcel/internal/retry"
+	"parcel/internal/storage/postgres"
+	"parcel/internal/worker"
+	"parcel/migrations"
 )
 
 func main() {
@@ -107,7 +107,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		if ctx.Err() != nil {
 			return nil
 		}
-		return errors.New("check PostgreSQL: verify database availability and apply TaskForge migrations")
+		return errors.New("check PostgreSQL: verify database availability and apply Parcel migrations")
 	}
 	ready := func(requestCtx context.Context) error {
 		if ctx.Err() != nil || !runtime.Ready() {

@@ -6,7 +6,7 @@ from urllib.request import Request, urlopen
 
 
 def submit(key: str) -> None:
-    origin = os.getenv("TASKFORGE_URL", "http://127.0.0.1:8080").rstrip("/")
+    origin = os.getenv("PARCEL_URL", "http://127.0.0.1:8080").rstrip("/")
     headers = {"Content-Type": "application/json"}
     if token := os.getenv("API_TOKEN"):
         headers["Authorization"] = f"Bearer {token}"

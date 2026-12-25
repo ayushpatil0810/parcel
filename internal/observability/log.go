@@ -1,4 +1,4 @@
-// Package observability configures TaskForge's operational endpoints and logging.
+// Package observability configures Parcel's operational endpoints and logging.
 package observability
 
 import (

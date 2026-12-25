@@ -11,6 +11,6 @@ RUN mkdir /out && CGO_ENABLED=0 go build -trimpath -o /out/ \
 
 FROM scratch
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
-COPY --from=build /out/ /taskforge/
+COPY --from=build /out/ /parcel/
 USER 65532:65532
-CMD ["/taskforge/server"]
+CMD ["/parcel/server"]

@@ -42,6 +42,28 @@ The published API, API metrics, and database ports bind to the host loopback int
 
 The Compose credentials are development fixtures. For a deployment, configure managed secrets, restrict database and operations access, and put the API behind a TLS reverse proxy. Back up PostgreSQL with a compatible `pg_dump` before schema or version upgrades. Test the restore into a separate instance, then run the migration job before rolling out new API and worker binaries. The named volume survives `docker compose down`.
 
+### Upgrading to Parcel
+
+Stop the existing API and let workers drain before upgrading. Back up the database as described above. Migration 6 renames the schema to `parcel` and carries forward the existing jobs, attempts, workers, indexes, and migration history. For a deployment outside Compose, use the existing `DATABASE_URL` when running the Parcel migration binary, then start the Parcel API and workers.
+
+Compose names its default volume after the project. To reuse an existing volume, pass the original project name with `-p` and configure the existing database credentials. For the former default local project, put the following development fixture values in `.env.parcel-upgrade`. If the local clients still use the former fixture token, include the `PARCEL_API_TOKEN` line as well.
+
+```dotenv
+PARCEL_POSTGRES_DB=taskforge
+PARCEL_POSTGRES_USER=taskforge
+PARCEL_POSTGRES_PASSWORD=taskforge_local
+PARCEL_DATABASE_URL=postgres://taskforge:taskforge_local@postgres:5432/taskforge?sslmode=disable
+PARCEL_API_TOKEN=taskforge_local_api_token
+```
+
+```sh
+docker compose -p taskforge --env-file .env.parcel-upgrade stop server worker
+# Back up the existing database before applying the migration.
+docker compose -p taskforge --env-file .env.parcel-upgrade up -d --build --wait
+```
+
+Use the same project name and environment file for subsequent Compose commands. Move project-prefixed environment overrides to `PARCEL_` and update Prometheus rules and dashboards to use `parcel_` metrics.
+
 ### Failure drills
 
 Run `python scripts/compose_smoke.py` from a checkout with Docker Compose. The script creates a uniquely named Compose project and cleans up its disposable volume. It verifies two workers sharing jobs, timeout retries and dead-letter, expiry after killing a running worker, graceful drain, PostgreSQL outage readiness, persisted results after restart, and private metrics. The optional `delay_ms` field on `generate_report` is limited to ten seconds and lets the drill observe in-flight work.
@@ -53,16 +75,16 @@ Liveness indicates process running; readiness fails when DB unavailable, migrati
 
 ## Metrics
 Use Prometheus naming conventions and units. Expose on private ops listener, not unauthenticated public API. Suggested metrics:
-- taskforge_jobs_enqueued_total, taskforge_job_attempts_total{outcome}, taskforge_jobs_recovered_total, taskforge_lease_lost_total
-- taskforge_job_execution_duration_seconds (histogram), taskforge_job_queue_wait_seconds (histogram), taskforge_http_request_duration_seconds{route,method,status_class}
-- taskforge_worker_active_jobs and capacity gauges per scrape target
-- taskforge_queue_jobs{status} and taskforge_oldest_due_job_age_seconds from bounded periodic aggregate queries (single designated API scrape or dedupe identical DB-backed gauges across replicas)
+- parcel_jobs_enqueued_total, parcel_job_attempts_total{outcome}, parcel_jobs_recovered_total, parcel_lease_lost_total
+- parcel_job_execution_duration_seconds (histogram), parcel_job_queue_wait_seconds (histogram), parcel_http_request_duration_seconds{route,method,status_class}
+- parcel_worker_active_jobs and capacity gauges per scrape target
+- parcel_queue_jobs{status} and parcel_oldest_due_job_age_seconds from bounded periodic aggregate queries (single designated API scrape or dedupe identical DB-backed gauges across replicas)
 - DB errors and poll errors counters; worker/DB connection stats if practical.
 Never use job UUID, arbitrary queue/type, token or raw URL as metric labels. Only allow bounded configured queue/type labels if explicitly justified. Distinguish attempt count from unique jobs. Document histogram buckets and dashboard queries. Avoid querying large tables directly on every scrape; cache aggregates with refresh age and errors.
 
 Scrape the private `/metrics` listeners. The API labels request durations with registered route templates, `GET`, `POST`, or `OTHER`, and HTTP status class. Worker attempt outcomes and queue states use the fixed state enumerations. Histograms report seconds. Attempt and queue wait buckets run from 1 ms to 60 s. HTTP request buckets run from 1 ms to 15 s.
 
-Keep `METRICS_DB_AGGREGATES=true` on one API replica. Database aggregates refresh every 15 seconds. Inspect `time() - taskforge_queue_refresh_timestamp_seconds` for snapshot age. To track processing separately from backlog, use `rate(taskforge_job_attempts_total[5m])` and `taskforge_oldest_due_job_age_seconds`.
+Keep `METRICS_DB_AGGREGATES=true` on one API replica. Database aggregates refresh every 15 seconds. Inspect `time() - parcel_queue_refresh_timestamp_seconds` for snapshot age. To track processing separately from backlog, use `rate(parcel_job_attempts_total[5m])` and `parcel_oldest_due_job_age_seconds`.
 
 ## Operational runbook
 Backlog: compare due pending age, worker utilization, DB pool and retry metrics; scale workers only if DB has capacity. Crash: leases expire then sweep recovers; inspect attempt history. Dead-letter: inspect safely, resolve root cause, replay with new job ID/idempotency key. DB outage: readiness 503, stop accepting work, workers back off; after recovery verify pending/recovery counts. Never manually edit lease rows while workers run without a documented repair procedure. Graceful deploy: stop claims, drain, respect orchestrator timeout > shutdown bounds. For malicious/untrusted traffic, require TLS, authentication, private network and external rate limit; review threat model before public hosting.

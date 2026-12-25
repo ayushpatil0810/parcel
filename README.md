@@ -1,6 +1,6 @@
-# TaskForge — distributed job queue
+# Parcel — distributed job queue
 
-TaskForge is a durable, PostgreSQL-backed job execution service written in Go. It accepts jobs over HTTP and processes them with independently deployable, horizontally scalable workers. Its design prioritizes correctness, bounded concurrency, observability, and predictable recovery from failures.
+Parcel is a durable, PostgreSQL-backed job execution service written in Go. It accepts jobs over HTTP and processes them with independently deployable, horizontally scalable workers. Its design prioritizes correctness, bounded concurrency, observability, and predictable recovery from failures.
 
 - Named queues, scheduled execution, priorities, and submission idempotency.
 - Fixed worker slots, atomic claims, renewable leases, and durable attempt history.
@@ -27,13 +27,15 @@ docker compose up -d --build --wait
 Compose starts PostgreSQL, applies migrations, then starts a healthy API and worker. The API listens on `127.0.0.1:8080`. Submit a local job using the development bearer token.
 
 ```sh
-curl -i -H 'Authorization: Bearer taskforge_local_api_token' \
+curl -i -H 'Authorization: Bearer parcel_local_api_token' \
   -H 'Content-Type: application/json' \
   -d '{"type":"noop","payload":{},"idempotency_key":"quick-start-1"}' \
   http://127.0.0.1:8080/api/v1/jobs
 ```
 
-Use the returned `Location` with the same bearer header to inspect the result. Run `docker compose up -d --scale worker=2` to add a worker and `docker compose down` to stop the stack and retain its data. Change `TASKFORGE_HTTP_PORT`, `TASKFORGE_METRICS_PORT`, or `TASKFORGE_DB_PORT` if a host port is already in use.
+Use the returned `Location` with the same bearer header to inspect the result. Run `docker compose up -d --scale worker=2` to add a worker and `docker compose down` to stop the stack and retain its data. Change `PARCEL_HTTP_PORT`, `PARCEL_METRICS_PORT`, or `PARCEL_DB_PORT` if a host port is already in use.
+
+If you already have a deployment under the former TaskForge name, follow the [Parcel upgrade instructions](docs/06-operations.md#upgrading-to-parcel) to reuse its database and job history.
 
 ## Development
 
@@ -54,7 +56,7 @@ GNU Make with a POSIX shell provides `build`, `fmt`, `fmt-check`, `test`, `test-
 
 ## Operating limits
 
-- TaskForge runs at-least-once attempts within a finite budget. Handlers that write to external systems need their own idempotency.
+- Parcel runs at-least-once attempts within a finite budget. Handlers that write to external systems need their own idempotency.
 - PostgreSQL is the coordination point and a failure domain.
 - Cancellation depends on handler cooperation. Strict priorities can starve lower-priority jobs.
 - Jobs and history persist until an operator applies an explicit retention policy.
@@ -67,11 +69,11 @@ Compose runs PostgreSQL 17.12 with a named data volume and a loopback-only port.
 
 ```sh
 docker compose up -d --wait postgres
-export DATABASE_URL='postgres://taskforge:taskforge_local@127.0.0.1:5432/taskforge?sslmode=disable'
+export DATABASE_URL='postgres://parcel:parcel_local@127.0.0.1:5432/parcel?sslmode=disable'
 go run ./cmd/migrate
 ```
 
-In PowerShell, set the environment variable with `$env:DATABASE_URL = 'postgres://taskforge:taskforge_local@127.0.0.1:5432/taskforge?sslmode=disable'`. See [.env.example](.env.example) for optional settings. The Go command reads the process environment.
+In PowerShell, set the environment variable with `$env:DATABASE_URL = 'postgres://parcel:parcel_local@127.0.0.1:5432/parcel?sslmode=disable'`. See [.env.example](.env.example) for optional settings. The Go command reads the process environment.
 
 Run migrations explicitly before starting the service. The command applies pending versions and reports how many it ran. You can rerun it to check that the database is current. Use `docker compose down` to stop the database and retain its volume.
 
@@ -86,8 +88,8 @@ go run ./cmd/worker
 In another terminal, seed a local-only fixture and inspect its status.
 
 ```sh
-docker compose exec -T postgres psql -U taskforge -d taskforge -c "INSERT INTO taskforge.jobs (type, payload) VALUES ('noop', '{}') RETURNING id;"
-docker compose exec -T postgres psql -U taskforge -d taskforge -c "SELECT id, status, attempts, result FROM taskforge.jobs WHERE type = 'noop' ORDER BY created_at DESC LIMIT 5;"
+docker compose exec -T postgres psql -U parcel -d parcel -c "INSERT INTO parcel.jobs (type, payload) VALUES ('noop', '{}') RETURNING id;"
+docker compose exec -T postgres psql -U parcel -d parcel -c "SELECT id, status, attempts, result FROM parcel.jobs WHERE type = 'noop' ORDER BY created_at DESC LIMIT 5;"
 ```
 
 The trusted `noop` handler returns `{"ok": true}`. You can run another worker process against the same database. Set `WORKER_CONCURRENCY` and the comma-separated `WORKER_QUEUES` per process. The [environment example](.env.example) includes polling, lease, and shutdown defaults.
@@ -111,7 +113,7 @@ curl "http://127.0.0.1:8080/api/v1/jobs/$JOB_ID"
 
 Set `JOB_ID` to the returned job ID. Bearer-authenticated requests also include `Authorization: Bearer $API_TOKEN`. See the [OpenAPI contract](docs/openapi.yaml) for routes, filters, and response schemas.
 
-Run an API and worker, then submit a report with a producer example. The TypeScript example uses Node.js 24. Each command takes an idempotency key and reads `TASKFORGE_URL` and `API_TOKEN` from the environment.
+Run an API and worker, then submit a report with a producer example. The TypeScript example uses Node.js 24. Each command takes an idempotency key and reads `PARCEL_URL` and `API_TOKEN` from the environment.
 
 ```sh
 go run ./examples local-report-go
@@ -128,10 +130,10 @@ The API and worker have private operations listeners at `127.0.0.1:9090` and `12
 Use a dedicated PostgreSQL test instance with a `CREATEDB` role. The tests create and remove individually named databases on that instance and fail if their database URL is missing.
 
 ```sh
-TASKFORGE_TEST_DATABASE_URL="$DATABASE_URL" go test -count=1 -tags=integration ./...
+PARCEL_TEST_DATABASE_URL="$DATABASE_URL" go test -count=1 -tags=integration ./...
 ```
 
-In PowerShell, set `$env:TASKFORGE_TEST_DATABASE_URL = $env:DATABASE_URL` before running the Go command. Add `-race` when a supported C compiler is available.
+In PowerShell, set `$env:PARCEL_TEST_DATABASE_URL = $env:DATABASE_URL` before running the Go command. Add `-race` when a supported C compiler is available.
 
 ## Specification map
 - [AGENTS.md](AGENTS.md): mandatory agent workflow, quality standards, Git rules.
@@ -145,5 +147,3 @@ In PowerShell, set `$env:TASKFORGE_TEST_DATABASE_URL = $env:DATABASE_URL` before
 - [Implementation plan](docs/08-roadmap.md): ordered deliverables and acceptance gates.
 - [Decision records](docs/09-decisions.md): explicit choices and trade-offs.
 - [Progress tracker](progress.md): initial status and update format.
-
-The name TaskForge is provisional. Keep it consistent unless the repository owner selects another name.

@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"taskforge/internal/queue"
+	"parcel/internal/queue"
 )
 
 // OpenPool configures a bounded process pool without making a startup query.

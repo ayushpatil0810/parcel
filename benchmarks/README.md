@@ -1,4 +1,4 @@
-# TaskForge benchmark report
+# Parcel benchmark report
 
 Run from the repository root with the pinned Go toolchain, Python, and Docker Compose.
 

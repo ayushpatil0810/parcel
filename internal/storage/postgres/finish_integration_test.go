@@ -10,8 +10,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"taskforge/internal/queue"
-	"taskforge/internal/testpostgres"
+	"parcel/internal/queue"
+	"parcel/internal/testpostgres"
 )
 
 func TestFinishRejectsStaleAndExpiredOwners(t *testing.T) {
@@ -30,7 +30,7 @@ func TestFinishRejectsStaleAndExpiredOwners(t *testing.T) {
 			t.Fatalf("stale owner returned %v", err)
 		}
 	}
-	if _, err := pool.Exec(ctx, `UPDATE taskforge.jobs SET lease_expires_at = statement_timestamp()
+	if _, err := pool.Exec(ctx, `UPDATE parcel.jobs SET lease_expires_at = statement_timestamp()
 		WHERE id = $1::text::uuid`, job.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func TestFinishTransitionsAndClosesAttempt(t *testing.T) {
 			var outcome queue.AttemptOutcome
 			var finishedAt *time.Time
 			var summary *string
-			err = pool.QueryRow(ctx, `SELECT outcome, finished_at, error_summary FROM taskforge.job_attempts
+			err = pool.QueryRow(ctx, `SELECT outcome, finished_at, error_summary FROM parcel.job_attempts
 				WHERE job_id = $1::text::uuid AND attempt_number = 1`, job.ID).Scan(&outcome, &finishedAt, &summary)
 			if err != nil || outcome != queue.AttemptOutcome(tt.status) || finishedAt == nil ||
 				!finishedAt.Equal(*got.CompletedAt) || (summary == nil) != (got.LastError == nil) {
@@ -89,7 +89,7 @@ func TestFinishRollsBackOnAttemptUpdateFailure(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	job := enqueueAndClaim(t, ctx, store)
-	if _, err := pool.Exec(ctx, `ALTER TABLE taskforge.job_attempts
+	if _, err := pool.Exec(ctx, `ALTER TABLE parcel.job_attempts
 		ADD CONSTRAINT induced_finish_failure CHECK (outcome = 'running')`); err != nil {
 		t.Fatal(err)
 	}

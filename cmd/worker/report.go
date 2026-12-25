@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"taskforge/internal/queue"
-	"taskforge/internal/worker"
+	"parcel/internal/queue"
+	"parcel/internal/worker"
 )
 
 func generateReport(ctx context.Context, job queue.Job) (json.RawMessage, error) {

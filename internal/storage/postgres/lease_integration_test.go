@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"taskforge/internal/queue"
-	"taskforge/internal/testpostgres"
+	"parcel/internal/queue"
+	"parcel/internal/testpostgres"
 )
 
 func TestRenewFencesOwnersAndObservesCancellation(t *testing.T) {
@@ -34,14 +34,14 @@ func TestRenewFencesOwnersAndObservesCancellation(t *testing.T) {
 		t.Fatalf("invalid renewed lease: %+v, error=%v", renewed.Lease, err)
 	}
 
-	if _, err := pool.Exec(ctx, `UPDATE taskforge.jobs SET cancel_requested_at = statement_timestamp()
+	if _, err := pool.Exec(ctx, `UPDATE parcel.jobs SET cancel_requested_at = statement_timestamp()
 		WHERE id = $1::text::uuid`, job.ID); err != nil {
 		t.Fatal(err)
 	}
 	if requested, err := store.Renew(ctx, job.ID, job.Lease.Owner, 2*time.Minute); err != nil || !requested {
 		t.Fatalf("renewal with cancellation requested=%t, error=%v", requested, err)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE taskforge.jobs SET lease_expires_at = statement_timestamp()
+	if _, err := pool.Exec(ctx, `UPDATE parcel.jobs SET lease_expires_at = statement_timestamp()
 		WHERE id = $1::text::uuid`, job.ID); err != nil {
 		t.Fatal(err)
 	}

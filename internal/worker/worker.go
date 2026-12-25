@@ -13,8 +13,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"taskforge/internal/queue"
-	"taskforge/internal/retry"
+	"parcel/internal/queue"
+	"parcel/internal/retry"
 )
 
 // ErrShutdownDeadline indicates that a handler exceeded the process cleanup window.

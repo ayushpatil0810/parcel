@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"taskforge/internal/queue"
+	"parcel/internal/queue"
 )
 
 type leaseKey struct {
@@ -35,7 +35,7 @@ func parseLeaseKey(id string, owner queue.Owner) (leaseKey, error) {
 // lockRunningJob takes the row lock before callers evaluate lease expiry.
 func lockRunningJob(ctx context.Context, tx pgx.Tx, key leaseKey) error {
 	var locked bool
-	err := tx.QueryRow(ctx, `SELECT true FROM taskforge.jobs
+	err := tx.QueryRow(ctx, `SELECT true FROM parcel.jobs
 		WHERE id = $1 AND status = 'running' AND worker_id = $2 AND lease_token = $3
 		FOR UPDATE`, key.job, key.worker, key.token).Scan(&locked)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -65,7 +65,7 @@ func (s *Store) Renew(ctx context.Context, id string, owner queue.Owner, ttl tim
 		if err := lockRunningJob(ctx, tx, key); err != nil {
 			return err
 		}
-		err := tx.QueryRow(ctx, `UPDATE taskforge.jobs SET
+		err := tx.QueryRow(ctx, `UPDATE parcel.jobs SET
 			lease_expires_at = statement_timestamp() + $4::interval, updated_at = statement_timestamp()
 			WHERE id = $1 AND status = 'running' AND worker_id = $2 AND lease_token = $3
 				AND lease_expires_at > statement_timestamp()

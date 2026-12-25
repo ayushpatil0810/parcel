@@ -7,7 +7,7 @@ import (
 )
 
 func TestLoadDatabase(t *testing.T) {
-	const dsn = "postgres://example.invalid/taskforge"
+	const dsn = "postgres://example.invalid/parcel"
 	for _, tt := range []struct {
 		name string
 		env  map[string]string
@@ -53,7 +53,7 @@ func TestLoadDatabaseRejectsInvalidSettings(t *testing.T) {
 				if key == tt.key {
 					return tt.value, true
 				}
-				return "postgres://example.invalid/taskforge", key == "DATABASE_URL"
+				return "postgres://example.invalid/parcel", key == "DATABASE_URL"
 			})
 			if err == nil || !strings.Contains(err.Error(), tt.key) {
 				t.Fatalf("expected an error about %s, got %v", tt.key, err)

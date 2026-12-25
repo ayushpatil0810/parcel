@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"taskforge/internal/queue"
+	"parcel/internal/queue"
 )
 
 func TestLeaseLossCancelsHandlerWithoutFinalizing(t *testing.T) {

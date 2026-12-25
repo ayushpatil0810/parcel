@@ -11,7 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"taskforge/internal/queue"
+	"parcel/internal/queue"
 )
 
 type page[T any] struct {

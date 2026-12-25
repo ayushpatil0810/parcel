@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"taskforge/internal/queue"
-	"taskforge/internal/testpostgres"
+	"parcel/internal/queue"
+	"parcel/internal/testpostgres"
 )
 
 func TestCancelPendingAndRunningIsIdempotent(t *testing.T) {
@@ -99,7 +99,7 @@ func TestCancelAndFinishRaceHasOneTerminalOutcome(t *testing.T) {
 			t.Fatalf("race produced status %s", afterFinish.job.Status)
 		}
 		var outcome queue.AttemptOutcome
-		err := pool.QueryRow(ctx, `SELECT outcome FROM taskforge.job_attempts WHERE job_id = $1::text::uuid`, job.ID).Scan(&outcome)
+		err := pool.QueryRow(ctx, `SELECT outcome FROM parcel.job_attempts WHERE job_id = $1::text::uuid`, job.ID).Scan(&outcome)
 		if err != nil || outcome != queue.AttemptOutcome(afterFinish.job.Status) {
 			t.Fatalf("attempt outcome %s differs from job %s, error=%v", outcome, afterFinish.job.Status, err)
 		}

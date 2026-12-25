@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"taskforge/internal/queue"
-	"taskforge/internal/retry"
-	"taskforge/internal/testpostgres"
+	"parcel/internal/queue"
+	"parcel/internal/retry"
+	"parcel/internal/testpostgres"
 )
 
 func TestRecoverConcurrentSweepsApplyExpiryTransitions(t *testing.T) {
@@ -33,7 +33,7 @@ func TestRecoverConcurrentSweepsApplyExpiryTransitions(t *testing.T) {
 		t.Fatalf("claim final attempt, claimed=%t, error=%v", ok, err)
 	}
 	for _, id := range []string{requeued.ID, cancelled.ID, exhausted.ID} {
-		if _, err := pool.Exec(ctx, `UPDATE taskforge.jobs SET lease_expires_at = statement_timestamp(),
+		if _, err := pool.Exec(ctx, `UPDATE parcel.jobs SET lease_expires_at = statement_timestamp(),
 			cancel_requested_at = CASE WHEN $2::boolean THEN statement_timestamp() END
 			WHERE id = $1::text::uuid`, id, id == cancelled.ID); err != nil {
 			t.Fatal(err)
@@ -85,7 +85,7 @@ func TestRecoverConcurrentSweepsApplyExpiryTransitions(t *testing.T) {
 			t.Fatalf("unexpected recovery state: %+v, error=%v", job, err)
 		}
 		var outcome queue.AttemptOutcome
-		err = pool.QueryRow(ctx, `SELECT outcome FROM taskforge.job_attempts WHERE job_id = $1::text::uuid`, job.ID).Scan(&outcome)
+		err = pool.QueryRow(ctx, `SELECT outcome FROM parcel.job_attempts WHERE job_id = $1::text::uuid`, job.ID).Scan(&outcome)
 		want := queue.AttemptLeaseExpired
 		if tt.status == queue.Running {
 			want = queue.AttemptRunning

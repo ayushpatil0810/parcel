@@ -1,4 +1,4 @@
-// Command healthcheck probes a loopback endpoint inside a TaskForge container.
+// Command healthcheck probes a loopback endpoint inside a Parcel container.
 package main
 
 import (

@@ -8,7 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"taskforge/internal/retry"
+	"parcel/internal/retry"
 )
 
 const (

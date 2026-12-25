@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// Database holds the connection settings shared by TaskForge commands.
+// Database holds the connection settings shared by Parcel commands.
 type Database struct {
 	URL          string
 	MaxConns     int

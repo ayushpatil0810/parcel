@@ -10,8 +10,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"taskforge/internal/queue"
-	"taskforge/internal/retry"
+	"parcel/internal/queue"
+	"parcel/internal/retry"
 )
 
 type expiredAttempt struct {
@@ -35,7 +35,7 @@ func (s *Store) Recover(ctx context.Context, limit int, policy retry.Policy) (in
 	recovered := 0
 	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT id, worker_id, lease_token, attempts, max_attempts, cancel_requested_at IS NOT NULL
-			FROM taskforge.jobs
+			FROM parcel.jobs
 			WHERE status = 'running' AND lease_expires_at <= statement_timestamp()
 			ORDER BY lease_expires_at, id
 			LIMIT $1 FOR UPDATE SKIP LOCKED`, limit)
@@ -80,7 +80,7 @@ func recoverAttempt(ctx context.Context, tx pgx.Tx, attempt expiredAttempt, poli
 	}
 	summary := "lease expired"
 	var finishedAt time.Time
-	err := tx.QueryRow(ctx, `UPDATE taskforge.jobs
+	err := tx.QueryRow(ctx, `UPDATE parcel.jobs
 		SET status = $4,
 			run_at = CASE WHEN $4 = 'pending' THEN statement_timestamp() + $5::interval ELSE run_at END,
 			last_error = CASE WHEN $4 <> 'cancelled' THEN $6 END,

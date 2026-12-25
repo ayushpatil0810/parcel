@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"taskforge/internal/queue"
+	"parcel/internal/queue"
 )
 
 func TestGenerateReport(t *testing.T) {

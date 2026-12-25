@@ -15,21 +15,21 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 
-	"taskforge/migrations"
+	"parcel/migrations"
 )
 
 // New creates, migrates, and registers cleanup for a dedicated test database.
-// TASKFORGE_TEST_DATABASE_URL must point to a test cluster role with CREATEDB.
+// PARCEL_TEST_DATABASE_URL must point to a test cluster role with CREATEDB.
 func New(t testing.TB) *pgxpool.Pool {
 	t.Helper()
 
-	url := os.Getenv("TASKFORGE_TEST_DATABASE_URL")
+	url := os.Getenv("PARCEL_TEST_DATABASE_URL")
 	if url == "" {
-		t.Fatal("TASKFORGE_TEST_DATABASE_URL is required for integration tests")
+		t.Fatal("PARCEL_TEST_DATABASE_URL is required for integration tests")
 	}
 	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
-		t.Fatal("TASKFORGE_TEST_DATABASE_URL is not a valid PostgreSQL connection string")
+		t.Fatal("PARCEL_TEST_DATABASE_URL is not a valid PostgreSQL connection string")
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
@@ -45,7 +45,7 @@ func New(t testing.TB) *pgxpool.Pool {
 		}
 	})
 
-	name := "taskforge_test_" + strings.ToLower(rand.Text())
+	name := "parcel_test_" + strings.ToLower(rand.Text())
 	identifier := pgx.Identifier{name}.Sanitize()
 	if _, err := admin.Exec(ctx, "CREATE DATABASE "+identifier); err != nil {
 		t.Fatalf("create isolated test database: %v", err)

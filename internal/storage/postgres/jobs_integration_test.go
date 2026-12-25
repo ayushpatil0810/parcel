@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"taskforge/internal/queue"
-	"taskforge/internal/testpostgres"
+	"parcel/internal/queue"
+	"parcel/internal/testpostgres"
 )
 
 func TestEnqueueConcurrentIdempotency(t *testing.T) {
@@ -58,7 +58,7 @@ func TestEnqueueConcurrentIdempotency(t *testing.T) {
 		t.Fatalf("created %d jobs, want 1", createdCount)
 	}
 	var rows int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM taskforge.jobs`).Scan(&rows); err != nil || rows != 1 {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM parcel.jobs`).Scan(&rows); err != nil || rows != 1 {
 		t.Fatalf("job count = %d, error = %v", rows, err)
 	}
 
@@ -100,7 +100,7 @@ func TestEnqueueGetAndList(t *testing.T) {
 	if _, _, err := store.Enqueue(ctx, queue.Submission{Type: "other", Payload: []byte(`{}`)}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE taskforge.jobs SET created_at = statement_timestamp()`); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE parcel.jobs SET created_at = statement_timestamp()`); err != nil {
 		t.Fatal(err)
 	}
 	slices.Sort(ids)

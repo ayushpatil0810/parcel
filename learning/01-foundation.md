@@ -1,6 +1,6 @@
 # Go project and configuration
 
-The `go.mod` file gives TaskForge its module name and pins the minimum Go version. [internal/config/database.go](../internal/config/database.go) defines the shared `Database` settings.
+The `go.mod` file gives Parcel its module name and pins the minimum Go version. [internal/config/database.go](../internal/config/database.go) defines the shared `Database` settings.
 
 1. `LoadDatabase` requires a nonblank `DATABASE_URL`.
 2. It starts with a 16-connection limit and a 3-second query timeout.

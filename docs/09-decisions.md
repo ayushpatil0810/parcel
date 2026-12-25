@@ -25,3 +25,7 @@ Bearer authentication, private ops endpoints, no public multi-tenant guarantees.
 
 ## ADR-008 — Reproducibility over dependency count
 Use standard HTTP, pgx, optional sqlc, versioned migrations, Compose and CI. Select concrete versions from actual environment. Avoid adding Redis/Kafka/Kubernetes solely for technology breadth.
+
+## ADR-009 — Parcel project name and schema upgrade
+
+2026-12-25. Use Parcel in user-facing material and `parcel` for the Go module, Compose defaults, and PostgreSQL schema. Keep the previous versioned migrations and rename the schema in place with migration 6. This preserves existing databases and gives new deployments the same schema. Existing Compose installations can retain their project name and volume. Project-prefixed environment variables and metrics move to `PARCEL_` and `parcel_`.

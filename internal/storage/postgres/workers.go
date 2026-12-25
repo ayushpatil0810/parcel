@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"taskforge/internal/queue"
+	"parcel/internal/queue"
 )
 
 // Heartbeat registers a process on its first call and updates its liveness thereafter.
@@ -22,7 +22,7 @@ func (s *Store) Heartbeat(ctx context.Context, id string, queues []string, concu
 	ctx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
 
-	_, err = s.pool.Exec(ctx, `INSERT INTO taskforge.workers AS w (id, queues, concurrency)
+	_, err = s.pool.Exec(ctx, `INSERT INTO parcel.workers AS w (id, queues, concurrency)
 		VALUES ($1, $2, $3)
 		ON CONFLICT (id) DO UPDATE SET last_seen_at = GREATEST(w.last_seen_at, EXCLUDED.last_seen_at)`,
 		workerID, queues, concurrency)

@@ -1,4 +1,4 @@
-"""Run the TaskForge deployment and failure drills in a disposable Compose project."""
+"""Run the Parcel deployment and failure drills in a disposable Compose project."""
 
 import json
 import os
@@ -33,7 +33,7 @@ def wait_for(description, condition, timeout=20):
 
 class Stack:
     def __init__(self):
-        self.project = f"taskforge-smoke-{uuid4().hex[:10]}"
+        self.project = f"parcel-smoke-{uuid4().hex[:10]}"
         self.token = secrets.token_urlsafe(24)
         self.http = build_opener(ProxyHandler({}))
         with ExitStack() as sockets:
@@ -44,21 +44,25 @@ class Stack:
         self.origin = f"http://127.0.0.1:{api}"
         self.metrics = f"http://127.0.0.1:{metrics}"
         self.env = os.environ | {
-            "TASKFORGE_HTTP_PORT": str(api),
-            "TASKFORGE_METRICS_PORT": str(metrics),
-            "TASKFORGE_DB_PORT": str(postgres),
-            "TASKFORGE_API_TOKEN": self.token,
-            "TASKFORGE_LOG_LEVEL": "info",
-            "TASKFORGE_WORKER_QUEUES": "default",
-            "TASKFORGE_WORKER_CONCURRENCY": "1",
-            "TASKFORGE_DB_QUERY_TIMEOUT": "300ms",
-            "TASKFORGE_DB_MAX_CONNS": "8",
-            "TASKFORGE_LEASE_TTL": "4s",
-            "TASKFORGE_LEASE_RENEW_INTERVAL": "1s",
-            "TASKFORGE_POLL_INTERVAL": "25ms",
-            "TASKFORGE_RECOVERY_INTERVAL": "250ms",
-            "TASKFORGE_RETRY_BASE": "200ms",
-            "TASKFORGE_RETRY_CAP": "1s",
+            "PARCEL_HTTP_PORT": str(api),
+            "PARCEL_METRICS_PORT": str(metrics),
+            "PARCEL_DB_PORT": str(postgres),
+            "PARCEL_DATABASE_URL": "postgres://parcel:parcel_local@postgres:5432/parcel?sslmode=disable",
+            "PARCEL_POSTGRES_DB": "parcel",
+            "PARCEL_POSTGRES_USER": "parcel",
+            "PARCEL_POSTGRES_PASSWORD": "parcel_local",
+            "PARCEL_API_TOKEN": self.token,
+            "PARCEL_LOG_LEVEL": "info",
+            "PARCEL_WORKER_QUEUES": "default",
+            "PARCEL_WORKER_CONCURRENCY": "1",
+            "PARCEL_DB_QUERY_TIMEOUT": "300ms",
+            "PARCEL_DB_MAX_CONNS": "8",
+            "PARCEL_LEASE_TTL": "4s",
+            "PARCEL_LEASE_RENEW_INTERVAL": "1s",
+            "PARCEL_POLL_INTERVAL": "25ms",
+            "PARCEL_RECOVERY_INTERVAL": "250ms",
+            "PARCEL_RETRY_BASE": "200ms",
+            "PARCEL_RETRY_CAP": "1s",
         }
 
     def compose(self, *args, capture=False):
@@ -174,11 +178,11 @@ def verify(stack):
     print("Drain and outage: the active attempt finished, readiness dropped, and data survived restart.", flush=True)
 
     code, scrape = stack.request("/metrics", ops=True)
-    require(code == 200 and "taskforge_jobs_enqueued_total 15" in scrape and
+    require(code == 200 and "parcel_jobs_enqueued_total 15" in scrape and
             'route="/api/v1/jobs/{id}"' in scrape and draining not in scrape, "Unexpected metrics samples or labels")
     require(stack.request("/metrics")[0] == 404, "Metrics appeared on the producer listener")
     logs = stack.compose("logs", "--no-color", capture=True)
-    require(stack.token not in logs and "private-smoke-payload" not in logs and "taskforge_local@" not in logs,
+    require(stack.token not in logs and "private-smoke-payload" not in logs and "parcel_local@" not in logs,
             "A process log exposed a credential or payload")
     print("Observability: Prometheus metrics stayed private and logs redacted credentials and payloads.", flush=True)
 

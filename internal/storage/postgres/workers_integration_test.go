@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"taskforge/internal/testpostgres"
+	"parcel/internal/testpostgres"
 )
 
 func TestHeartbeatPreservesWorkerIdentityAndStartTime(t *testing.T) {
@@ -22,7 +22,7 @@ func TestHeartbeatPreservesWorkerIdentityAndStartTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	var start, older time.Time
-	err := pool.QueryRow(ctx, `UPDATE taskforge.workers SET last_seen_at = statement_timestamp() - interval '1 hour'
+	err := pool.QueryRow(ctx, `UPDATE parcel.workers SET last_seen_at = statement_timestamp() - interval '1 hour'
 		WHERE id = $1::text::uuid RETURNING started_at, last_seen_at`, testWorkerID).Scan(&start, &older)
 	if err != nil {
 		t.Fatal(err)
@@ -33,7 +33,7 @@ func TestHeartbeatPreservesWorkerIdentityAndStartTime(t *testing.T) {
 	var started, seen time.Time
 	var gotQueues []string
 	var concurrency int
-	err = pool.QueryRow(ctx, `SELECT started_at, last_seen_at, queues, concurrency FROM taskforge.workers
+	err = pool.QueryRow(ctx, `SELECT started_at, last_seen_at, queues, concurrency FROM parcel.workers
 		WHERE id = $1::text::uuid`, testWorkerID).Scan(&started, &seen, &gotQueues, &concurrency)
 	if err != nil || !started.Equal(start) || !seen.After(older) || concurrency != 4 || !slices.Equal(gotQueues, queues) {
 		t.Fatalf("worker row start=%v, seen=%v, queues=%v, concurrency=%d, error=%v", started, seen, gotQueues, concurrency, err)

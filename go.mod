@@ -1,4 +1,4 @@
-module taskforge
+module parcel
 
 go 1.27.4
 

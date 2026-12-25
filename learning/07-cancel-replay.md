@@ -8,7 +8,7 @@
 4. [Store.Recover](../internal/storage/postgres/recovery.go) makes an expired, cancellation-requested job terminal and closes the expired attempt.
 
 ```sql
-SELECT ... FROM taskforge.jobs WHERE id = $1 FOR UPDATE
+SELECT ... FROM parcel.jobs WHERE id = $1 FOR UPDATE
 ```
 
 Row locking serializes changes across worker and producer processes. A cancelled handler must cooperate with its context. Already committed effects outside the queue can persist.

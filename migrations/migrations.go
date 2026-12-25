@@ -1,4 +1,4 @@
-// Package migrations applies TaskForge's embedded PostgreSQL schema migrations.
+// Package migrations applies Parcel's embedded PostgreSQL schema migrations.
 package migrations
 
 import (
@@ -15,7 +15,7 @@ import (
 var files embed.FS
 
 // SchemaVersion is the migration version required by running services.
-const SchemaVersion int64 = 5
+const SchemaVersion int64 = 6
 
 // Apply runs pending migrations in version order and returns the number applied.
 // Each migration is transactional, and a PostgreSQL advisory lock serializes runners.

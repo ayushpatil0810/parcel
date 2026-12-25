@@ -1,4 +1,4 @@
-// Command migrate applies pending TaskForge migrations to PostgreSQL.
+// Command migrate applies pending Parcel migrations to PostgreSQL.
 package main
 
 import (
@@ -15,8 +15,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/stdlib"
 
-	"taskforge/internal/config"
-	"taskforge/migrations"
+	"parcel/internal/config"
+	"parcel/migrations"
 )
 
 func main() {

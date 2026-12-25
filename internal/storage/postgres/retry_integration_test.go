@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"taskforge/internal/queue"
-	"taskforge/internal/testpostgres"
+	"parcel/internal/queue"
+	"parcel/internal/testpostgres"
 )
 
 func TestFinishSchedulesRetryAndEnforcesBudget(t *testing.T) {
@@ -49,7 +49,7 @@ func TestFinishSchedulesRetryAndEnforcesBudget(t *testing.T) {
 			if _, ok, err := store.Claim(ctx, []string{"default"}, testWorkerID, time.Minute); err != nil || ok {
 				t.Fatalf("delayed retry was eligible, claimed=%t, error=%v", ok, err)
 			}
-			if _, err := pool.Exec(ctx, `UPDATE taskforge.jobs SET run_at = statement_timestamp()
+			if _, err := pool.Exec(ctx, `UPDATE parcel.jobs SET run_at = statement_timestamp()
 				WHERE id = $1::text::uuid`, job.ID); err != nil {
 				t.Fatal(err)
 			}
@@ -71,7 +71,7 @@ func TestFinishSchedulesRetryAndEnforcesBudget(t *testing.T) {
 		var retries, deadLetters int
 		err = pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE outcome = 'retry'),
 			count(*) FILTER (WHERE outcome = 'dead_letter')
-			FROM taskforge.job_attempts WHERE job_id = $1::text::uuid`, job.ID).Scan(&retries, &deadLetters)
+			FROM parcel.job_attempts WHERE job_id = $1::text::uuid`, job.ID).Scan(&retries, &deadLetters)
 		if err != nil || retries != budget-1 || deadLetters != 1 {
 			t.Fatalf("budget %d history retries=%d, dead_letters=%d, error=%v", budget, retries, deadLetters, err)
 		}

@@ -26,7 +26,7 @@ func main() {
 }
 
 func submit(key string) error {
-	base := os.Getenv("TASKFORGE_URL")
+	base := os.Getenv("PARCEL_URL")
 	if base == "" {
 		base = "http://127.0.0.1:8080"
 	}
@@ -43,7 +43,7 @@ func submit(key string) error {
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(base, "/")+"/api/v1/jobs", bytes.NewReader(body))
 	if err != nil {
-		return errors.New("invalid TaskForge URL")
+		return errors.New("invalid Parcel URL")
 	}
 	req.Header.Set("Content-Type", "application/json")
 	if token := os.Getenv("API_TOKEN"); token != "" {

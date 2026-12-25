@@ -1,4 +1,4 @@
-"""Benchmark TaskForge's HTTP API and worker processes on an isolated PostgreSQL instance."""
+"""Benchmark Parcel's HTTP API and worker processes on an isolated PostgreSQL instance."""
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -48,9 +48,14 @@ def ports(count):
 
 class Database:
     def __init__(self):
-        self.project = "taskforge-bench-" + uuid4().hex[:10]
+        self.project = "parcel-bench-" + uuid4().hex[:10]
         self.port = ports(1)[0]
-        self.env = os.environ | {"TASKFORGE_DB_PORT": str(self.port)}
+        self.env = os.environ | {
+            "PARCEL_DB_PORT": str(self.port),
+            "PARCEL_POSTGRES_DB": "parcel",
+            "PARCEL_POSTGRES_USER": "parcel",
+            "PARCEL_POSTGRES_PASSWORD": "parcel_local",
+        }
 
     def compose(self, *args, capture=False):
         return run("docker", "compose", "-p", self.project, *args, env=self.env, capture=capture)
@@ -58,17 +63,17 @@ class Database:
     def sql(self, query, database="postgres"):
         return self.compose(
             "exec", "-T", "postgres", "psql", "-XAt", "-v", "ON_ERROR_STOP=1",
-            "-U", "taskforge", "-d", database, "-c", query, capture=True,
+            "-U", "parcel", "-d", database, "-c", query, capture=True,
         )
 
     @contextmanager
     def isolated_database(self):
-        name = "taskforge_bench_" + uuid4().hex
-        self.compose("exec", "-T", "postgres", "createdb", "-U", "taskforge", name)
+        name = "parcel_bench_" + uuid4().hex
+        self.compose("exec", "-T", "postgres", "createdb", "-U", "parcel", name)
         try:
-            yield name, f"postgres://taskforge:taskforge_local@127.0.0.1:{self.port}/{name}?sslmode=disable"
+            yield name, f"postgres://parcel:parcel_local@127.0.0.1:{self.port}/{name}?sslmode=disable"
         finally:
-            self.compose("exec", "-T", "postgres", "dropdb", "-U", "taskforge", name)
+            self.compose("exec", "-T", "postgres", "dropdb", "-U", "parcel", name)
 
 
 class ReportFixture(BaseHTTPRequestHandler):
@@ -266,9 +271,9 @@ def benchmark(database, binaries, fixture, job_count, workload, workers, slots, 
                     'succeeded', count(*) FILTER (WHERE status = 'succeeded'),
                     'dead_letter', count(*) FILTER (WHERE status = 'dead_letter'),
                     'cancelled', count(*) FILTER (WHERE status = 'cancelled'),
-                    'attempts', (SELECT count(*) FROM taskforge.job_attempts),
-                    'retries', (SELECT count(*) FROM taskforge.job_attempts WHERE outcome = 'retry')
-                ) FROM taskforge.jobs
+                    'attempts', (SELECT count(*) FROM parcel.job_attempts),
+                    'retries', (SELECT count(*) FROM parcel.job_attempts WHERE outcome = 'retry')
+                ) FROM parcel.jobs
                 """, name))
 
             completed = counts["succeeded"] + counts["dead_letter"] + counts["cancelled"]
@@ -276,8 +281,8 @@ def benchmark(database, binaries, fixture, job_count, workload, workers, slots, 
                 raise RuntimeError(f"Database counts do not reconcile: {counts}")
             cpu = "process_cpu_seconds_total"
             rss = "process_resident_memory_bytes"
-            dispatch = "taskforge_job_dispatch_delay_seconds"
-            wait = "taskforge_job_queue_wait_seconds"
+            dispatch = "parcel_job_dispatch_delay_seconds"
+            wait = "parcel_job_queue_wait_seconds"
             return {
                 "workload": workload, "workers": workers, "slots_per_worker": slots, "repeat": repeat,
                 "queue_payload_bytes": 2, "enqueue_seconds": enqueue_seconds, "end_to_end_seconds": elapsed,
@@ -289,7 +294,7 @@ def benchmark(database, binaries, fixture, job_count, workload, workers, slots, 
                 "mean_queue_wait_ms": 1000 * metrics[wait + "_sum"] / metrics[wait + "_count"],
                 "service_cpu_seconds": metrics[cpu] - baseline[cpu], "service_rss_bytes": int(metrics[rss]),
                 "db_connections_at_finish": connections,
-                "db_errors": int(metrics["taskforge_db_errors_total"]),
+                "db_errors": int(metrics["parcel_db_errors_total"]),
                 **counts,
             }
 
@@ -316,7 +321,7 @@ def main():
 
     output = args.output or ROOT / "bin" / f"benchmark-{uuid4().hex[:10]}.json"
     output.parent.mkdir(parents=True, exist_ok=True)
-    with output.open("x", encoding="utf-8", newline="\n") as report, tempfile.TemporaryDirectory(prefix="taskforge-bench-") as build:
+    with output.open("x", encoding="utf-8", newline="\n") as report, tempfile.TemporaryDirectory(prefix="parcel-bench-") as build:
         suffix = ".exe" if os.name == "nt" else ""
         binaries = {name: Path(build) / (name + suffix) for name in ("server", "worker", "migrate")}
         run("go", "build", "-o", build, "./cmd/server", "./cmd/worker", "./cmd/migrate")

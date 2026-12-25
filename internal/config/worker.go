@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"taskforge/internal/queue"
+	"parcel/internal/queue"
 )
 
 // Worker holds the worker command's environment settings.

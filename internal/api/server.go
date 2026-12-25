@@ -1,4 +1,4 @@
-// Package api exposes the TaskForge HTTP producer interface.
+// Package api exposes the Parcel HTTP producer interface.
 package api
 
 import (
@@ -13,7 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"taskforge/internal/queue"
+	"parcel/internal/queue"
 )
 
 const requestIDHeader = "X-Request-ID"

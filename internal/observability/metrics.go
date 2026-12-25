@@ -11,7 +11,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/collectors"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
-	"taskforge/internal/queue"
+	"parcel/internal/queue"
 )
 
 // Metrics owns one process-local Prometheus registry.
@@ -39,18 +39,18 @@ func NewMetrics(capacity int, collectBacklog bool) *Metrics {
 	registry := prometheus.NewRegistry()
 	registry.MustRegister(collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 	counter := func(name, help string) prometheus.Counter {
-		value := prometheus.NewCounter(prometheus.CounterOpts{Namespace: "taskforge", Name: name, Help: help})
+		value := prometheus.NewCounter(prometheus.CounterOpts{Namespace: "parcel", Name: name, Help: help})
 		registry.MustRegister(value)
 		return value
 	}
 	gauge := func(name, help string) prometheus.Gauge {
-		value := prometheus.NewGauge(prometheus.GaugeOpts{Namespace: "taskforge", Name: name, Help: help})
+		value := prometheus.NewGauge(prometheus.GaugeOpts{Namespace: "parcel", Name: name, Help: help})
 		registry.MustRegister(value)
 		return value
 	}
 	histogram := func(name, help string) prometheus.Histogram {
 		value := prometheus.NewHistogram(prometheus.HistogramOpts{
-			Namespace: "taskforge", Name: name, Help: help,
+			Namespace: "parcel", Name: name, Help: help,
 			Buckets: []float64{0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 5, 15, 60},
 		})
 		registry.MustRegister(value)
@@ -65,10 +65,10 @@ func NewMetrics(capacity int, collectBacklog bool) *Metrics {
 		execution:     histogram("job_execution_duration_seconds", "Job attempt execution and finalization time"),
 		queueWait:     histogram("job_queue_wait_seconds", "Time between becoming due and being claimed"),
 		attempts: prometheus.NewCounterVec(prometheus.CounterOpts{
-			Namespace: "taskforge", Name: "job_attempts_total", Help: "Finalized job attempts by outcome",
+			Namespace: "parcel", Name: "job_attempts_total", Help: "Finalized job attempts by outcome",
 		}, []string{"outcome"}),
 		requests: prometheus.NewHistogramVec(prometheus.HistogramOpts{
-			Namespace: "taskforge", Name: "http_request_duration_seconds", Help: "API request time by route, method, and status class",
+			Namespace: "parcel", Name: "http_request_duration_seconds", Help: "API request time by route, method, and status class",
 			Buckets: []float64{0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 15},
 		}, []string{"route", "method", "status_class"}),
 	}
@@ -77,7 +77,7 @@ func NewMetrics(capacity int, collectBacklog bool) *Metrics {
 		m.active = gauge("worker_active_jobs", "Job attempts occupying this worker's slots")
 		gauge("worker_capacity", "Configured slots for this worker").Set(float64(capacity))
 		m.dispatchDelay = prometheus.NewHistogram(prometheus.HistogramOpts{
-			Namespace: "taskforge", Name: "job_dispatch_delay_seconds",
+			Namespace: "parcel", Name: "job_dispatch_delay_seconds",
 			Help:    "Time from returned claim to dispatch of its handler",
 			Buckets: []float64{0.000001, 0.000005, 0.00001, 0.00005, 0.0001, 0.001, 0.005, 0.025, 0.1},
 		})
@@ -85,7 +85,7 @@ func NewMetrics(capacity int, collectBacklog bool) *Metrics {
 	}
 	if collectBacklog {
 		m.queueCounts = prometheus.NewGaugeVec(prometheus.GaugeOpts{
-			Namespace: "taskforge", Name: "queue_jobs", Help: "Jobs by state at the last database refresh",
+			Namespace: "parcel", Name: "queue_jobs", Help: "Jobs by state at the last database refresh",
 		}, []string{"status"})
 		registry.MustRegister(m.queueCounts)
 		m.oldestDue = gauge("oldest_due_job_age_seconds", "Age of the oldest eligible job at the last refresh")

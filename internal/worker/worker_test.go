@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"taskforge/internal/queue"
-	"taskforge/internal/retry"
+	"parcel/internal/queue"
+	"parcel/internal/retry"
 )
 
 func TestRegistryRejectsDuplicateHandlers(t *testing.T) {

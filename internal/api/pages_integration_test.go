@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"taskforge/internal/queue"
+	"parcel/internal/queue"
 )
 
 func TestHTTPListsJobsAttemptsQueuesAndWorkers(t *testing.T) {

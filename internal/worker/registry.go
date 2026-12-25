@@ -7,7 +7,7 @@ import (
 	"errors"
 	"fmt"
 
-	"taskforge/internal/queue"
+	"parcel/internal/queue"
 )
 
 // Handler executes a job and should stop promptly when its context is cancelled.

@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"taskforge/internal/queue"
-	"taskforge/internal/storage/postgres"
-	"taskforge/internal/testpostgres"
-	"taskforge/migrations"
+	"parcel/internal/queue"
+	"parcel/internal/storage/postgres"
+	"parcel/internal/testpostgres"
+	"parcel/migrations"
 )
 
 const localTestToken = "integration-token-fixture"

@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"taskforge/internal/queue"
-	"taskforge/internal/testpostgres"
-	"taskforge/migrations"
+	"parcel/internal/queue"
+	"parcel/internal/testpostgres"
+	"parcel/migrations"
 )
 
 func TestCheckSchemaRequiresCompatibleMigrationVersion(t *testing.T) {
@@ -29,7 +29,7 @@ func TestCheckSchemaRequiresCompatibleMigrationVersion(t *testing.T) {
 func TestBacklogCountsDueAndFutureJobs(t *testing.T) {
 	pool := testpostgres.New(t)
 	store := New(pool, 5*time.Second)
-	_, err := pool.Exec(t.Context(), `INSERT INTO taskforge.jobs (type, payload, run_at) VALUES
+	_, err := pool.Exec(t.Context(), `INSERT INTO parcel.jobs (type, payload, run_at) VALUES
 		('report', '{}', statement_timestamp() - interval '1 hour'),
 		('report', '{}', statement_timestamp() + interval '1 hour')`)
 	if err != nil {

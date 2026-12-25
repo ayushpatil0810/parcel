@@ -13,7 +13,7 @@ import (
 	"github.com/prometheus/common/expfmt"
 	"github.com/prometheus/common/model"
 
-	"taskforge/internal/queue"
+	"parcel/internal/queue"
 )
 
 func TestMetricsExposeBoundedLabels(t *testing.T) {
@@ -54,14 +54,14 @@ func TestMetricsExposeBoundedLabels(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"taskforge_jobs_enqueued_total 1",
-		`taskforge_job_attempts_total{outcome="succeeded"} 1`,
-		`taskforge_job_attempts_total{outcome="lease_expired"} 2`,
-		`taskforge_http_request_duration_seconds_count{method="GET",route="/api/v1/jobs/{id}",status_class="2xx"} 1`,
-		"taskforge_worker_active_jobs 0",
-		"taskforge_worker_capacity 2",
-		"taskforge_job_dispatch_delay_seconds_count 1",
-		`taskforge_queue_jobs{status="pending"} 3`,
+		"parcel_jobs_enqueued_total 1",
+		`parcel_job_attempts_total{outcome="succeeded"} 1`,
+		`parcel_job_attempts_total{outcome="lease_expired"} 2`,
+		`parcel_http_request_duration_seconds_count{method="GET",route="/api/v1/jobs/{id}",status_class="2xx"} 1`,
+		"parcel_worker_active_jobs 0",
+		"parcel_worker_capacity 2",
+		"parcel_job_dispatch_delay_seconds_count 1",
+		`parcel_queue_jobs{status="pending"} 3`,
 	} {
 		if !strings.Contains(response.Body.String(), want) {
 			t.Errorf("metrics missing %q", want)

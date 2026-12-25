@@ -3,7 +3,7 @@ package postgres
 import (
 	"context"
 
-	"taskforge/internal/queue"
+	"parcel/internal/queue"
 )
 
 // Backlog returns a timed snapshot for the API metrics refresher.
@@ -13,7 +13,7 @@ func (s *Store) Backlog(ctx context.Context) (queue.Backlog, error) {
 	rows, err := s.pool.Query(ctx, `SELECT status, count(*),
 		COALESCE(EXTRACT(epoch FROM (statement_timestamp() - min(run_at) FILTER (
 			WHERE status = 'pending' AND run_at <= statement_timestamp()))), 0)::double precision
-		FROM taskforge.jobs GROUP BY status`)
+		FROM parcel.jobs GROUP BY status`)
 	if err != nil {
 		return queue.Backlog{}, databaseError("query queue backlog", err)
 	}

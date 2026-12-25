@@ -15,13 +15,13 @@ jobs:
       postgres:
         image: postgres:17.12-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
         env:
-          POSTGRES_USER: taskforge
-          POSTGRES_PASSWORD: taskforge_local
-          POSTGRES_DB: taskforge
+          POSTGRES_USER: parcel
+          POSTGRES_PASSWORD: parcel_local
+          POSTGRES_DB: parcel
         ports:
           - 5432/tcp
         options: >-
-          --health-cmd "pg_isready -h 127.0.0.1 -U taskforge -d taskforge"
+          --health-cmd "pg_isready -h 127.0.0.1 -U parcel -d parcel"
           --health-interval 2s
           --health-timeout 3s
           --health-retries 30
@@ -48,13 +48,13 @@ jobs:
       - name: Verify PostgreSQL migrations and integration tests
         shell: bash
         env:
-          DATABASE_URL: postgres://taskforge:taskforge_local@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/taskforge?sslmode=disable
+          DATABASE_URL: postgres://parcel:parcel_local@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/parcel?sslmode=disable
         run: |
           go run ./cmd/migrate 2>&1 | tee "$RUNNER_TEMP/migrate-first.log"
           grep -Eq 'applied=[1-9][0-9]*$' "$RUNNER_TEMP/migrate-first.log"
           go run ./cmd/migrate 2>&1 | tee "$RUNNER_TEMP/migrate-repeat.log"
           grep -Eq 'applied=0$' "$RUNNER_TEMP/migrate-repeat.log"
-          TASKFORGE_TEST_DATABASE_URL="$DATABASE_URL" go test -race -count=1 -tags=integration ./...
+          PARCEL_TEST_DATABASE_URL="$DATABASE_URL" go test -race -count=1 -tags=integration ./...
       - name: Validate OpenAPI
         run: go run github.com/getkin/kin-openapi/cmd/validate@v0.154.0 docs/openapi.yaml
   compose:

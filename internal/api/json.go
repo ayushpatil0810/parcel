@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"strings"
 
-	"taskforge/internal/queue"
+	"parcel/internal/queue"
 )
 
 const maxBodyBytes = 256 << 10

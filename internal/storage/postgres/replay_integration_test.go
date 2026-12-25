@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"taskforge/internal/queue"
-	"taskforge/internal/testpostgres"
+	"parcel/internal/queue"
+	"parcel/internal/testpostgres"
 )
 
 func TestReplayConcurrentIdempotencyAndLineage(t *testing.T) {
@@ -79,7 +79,7 @@ func TestReplayConcurrentIdempotencyAndLineage(t *testing.T) {
 		t.Fatalf("replay changed the original key scope, created=%t, error=%v", created, err)
 	}
 	var count int
-	err = pool.QueryRow(ctx, `SELECT count(*) FROM taskforge.job_attempts
+	err = pool.QueryRow(ctx, `SELECT count(*) FROM parcel.job_attempts
 		WHERE job_id = $1::text::uuid AND outcome = 'dead_letter'`, source.ID).Scan(&count)
 	if err != nil || count != 1 {
 		t.Fatalf("original history count=%d, error=%v", count, err)

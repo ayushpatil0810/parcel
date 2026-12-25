@@ -8,7 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"taskforge/internal/queue"
+	"parcel/internal/queue"
 )
 
 // Claim assigns one due job to a free worker slot and records its attempt.
@@ -30,7 +30,7 @@ func (s *Store) Claim(ctx context.Context, queues []string, workerID string, ttl
 	defer cancel()
 	job, err := scanJob(s.pool.QueryRow(ctx, `
 		WITH candidate AS (
-			SELECT id FROM taskforge.jobs
+			SELECT id FROM parcel.jobs
 			WHERE status = 'pending'
 				AND queue = ANY($1::text[])
 				AND run_at <= statement_timestamp()
@@ -39,7 +39,7 @@ func (s *Store) Claim(ctx context.Context, queues []string, workerID string, ttl
 			ORDER BY priority DESC, run_at, created_at, id
 			LIMIT 1 FOR UPDATE SKIP LOCKED
 		), claimed AS (
-			UPDATE taskforge.jobs j
+			UPDATE parcel.jobs j
 			SET status = 'running', attempts = j.attempts + 1,
 				lease_token = gen_random_uuid(), worker_id = $2,
 				lease_expires_at = statement_timestamp() + $3::interval,
@@ -47,7 +47,7 @@ func (s *Store) Claim(ctx context.Context, queues []string, workerID string, ttl
 			FROM candidate c WHERE j.id = c.id
 			RETURNING j.*
 		), recorded AS (
-			INSERT INTO taskforge.job_attempts (job_id, attempt_number, lease_token, worker_id)
+			INSERT INTO parcel.job_attempts (job_id, attempt_number, lease_token, worker_id)
 			SELECT id, attempts, lease_token, worker_id FROM claimed
 			RETURNING job_id
 		)

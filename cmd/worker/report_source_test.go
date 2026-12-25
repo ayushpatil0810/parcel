@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"taskforge/internal/queue"
+	"parcel/internal/queue"
 )
 
 func TestConfiguredReportSource(t *testing.T) {

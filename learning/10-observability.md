@@ -19,6 +19,8 @@ Run `go test ./internal/api -run TestHTTPLogs` to check request log redaction. W
 
 [observability.Metrics](../internal/observability/metrics.go) exposes a separate Prometheus registry for each process. API route labels come from registered patterns. Worker labels describe fixed attempt outcomes. [Store.Backlog](../internal/storage/postgres/backlog.go) loads status counts and oldest due age for a designated API replica. The refresh loop updates the cached gauges every 15 seconds, while scrapes read the registry directly.
 
+Parcel metrics use the `parcel_` prefix. For example, `rate(parcel_job_attempts_total[5m])` shows the per-second rate of recorded attempt outcomes.
+
 Run `go test ./internal/observability -run TestMetrics` to check sample values, labels, and the private scrape handler.
 
 ## Starting the container stack
@@ -26,3 +28,5 @@ Run `go test ./internal/observability -run TestMetrics` to check sample values, 
 [compose.yaml](../compose.yaml) waits for PostgreSQL health and a successful migration task before starting the API and worker. The same [Dockerfile](../Dockerfile) builds their Go executables and the [loopback probe](../cmd/healthcheck/main.go). Health checks use the private readiness listeners. A failed migration leaves its service in a failed state, which keeps dependent services from starting.
 
 Run `docker compose up -d --build --wait` and inspect the migration exit code, API health, and worker health with `docker compose ps -a`. The [quick start](../README.md#quick-start) shows how to exercise the API and scale workers.
+
+The default Compose project name is `parcel`. To keep an older project's PostgreSQL volume, reuse its project name and connection settings when following the [upgrade instructions](../docs/06-operations.md#upgrading-to-parcel).

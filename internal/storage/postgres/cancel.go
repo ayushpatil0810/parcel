@@ -7,7 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"taskforge/internal/queue"
+	"parcel/internal/queue"
 )
 
 // Cancel immediately closes a pending job or records a cancellation request on a running job.
@@ -23,7 +23,7 @@ func (s *Store) Cancel(ctx context.Context, id string) (queue.Job, error) {
 	var cancelled queue.Job
 	err = pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
 		job, err := scanJob(tx.QueryRow(ctx, `SELECT `+jobColumns+jobContent+`
-			FROM taskforge.jobs j WHERE j.id = $1 FOR UPDATE`, jobID), true)
+			FROM parcel.jobs j WHERE j.id = $1 FOR UPDATE`, jobID), true)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return queue.ErrNotFound
 		}
@@ -43,7 +43,7 @@ func (s *Store) Cancel(ctx context.Context, id string) (queue.Job, error) {
 			return queue.ErrInvalidTransition
 		}
 
-		cancelled, err = scanJob(tx.QueryRow(ctx, `UPDATE taskforge.jobs j
+		cancelled, err = scanJob(tx.QueryRow(ctx, `UPDATE parcel.jobs j
 			SET status = CASE WHEN j.status = 'pending' THEN 'cancelled' ELSE j.status END,
 				cancel_requested_at = statement_timestamp(), updated_at = statement_timestamp(),
 				completed_at = CASE WHEN j.status = 'pending' THEN statement_timestamp() END

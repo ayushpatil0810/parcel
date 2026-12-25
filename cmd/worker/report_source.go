@@ -11,8 +11,8 @@ import (
 	"net/url"
 	"time"
 
-	"taskforge/internal/queue"
-	"taskforge/internal/worker"
+	"parcel/internal/queue"
+	"parcel/internal/worker"
 )
 
 func reportSource(rawURL string) (worker.Handler, error) {

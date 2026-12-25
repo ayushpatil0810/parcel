@@ -1,5 +1,5 @@
 const key = process.argv[2];
-const origin = process.env.TASKFORGE_URL ?? "http://127.0.0.1:8080";
+const origin = process.env.PARCEL_URL ?? "http://127.0.0.1:8080";
 const headers: Record<string, string> = { "Content-Type": "application/json" };
 if (process.env.API_TOKEN) {
   headers.Authorization = `Bearer ${process.env.API_TOKEN}`;

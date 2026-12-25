@@ -1,6 +1,6 @@
 # Repository instructions for coding agents
 
-These instructions apply throughout the repository. Implement TaskForge as a functional, maintainable open-source infrastructure service. Specifications in docs/ define the intended behavior. Never describe the product as a tutorial, toy, or practice exercise in product-facing material.
+These instructions apply throughout the repository. Implement Parcel as a functional, maintainable open-source infrastructure service. Specifications in docs/ define the intended behavior. Never describe the product as a tutorial, toy, or practice exercise in product-facing material.
 
 ## Start of every session
 1. Inspect repository contents, `git status --short`, recent commits, current branch, and any existing instructions. Preserve user changes. Never overwrite or stash unrelated work.

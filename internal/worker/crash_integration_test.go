@@ -15,14 +15,14 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"taskforge/internal/queue"
-	"taskforge/internal/retry"
-	"taskforge/internal/storage/postgres"
-	"taskforge/internal/testpostgres"
+	"parcel/internal/queue"
+	"parcel/internal/retry"
+	"parcel/internal/storage/postgres"
+	"parcel/internal/testpostgres"
 )
 
 const (
-	crashDatabaseEnv = "TASKFORGE_CRASH_TEST_DATABASE"
+	crashDatabaseEnv = "PARCEL_CRASH_TEST_DATABASE"
 	crashingWorkerID = "8e8203ef-01eb-46d5-b980-023a331e2178"
 )
 
@@ -113,8 +113,8 @@ func TestRecoverAfterWorkerProcessKill(t *testing.T) {
 	}
 	var first, second queue.AttemptOutcome
 	err = pool.QueryRow(ctx, `SELECT
-		(SELECT outcome FROM taskforge.job_attempts WHERE job_id = $1::text::uuid AND attempt_number = 1),
-		(SELECT outcome FROM taskforge.job_attempts WHERE job_id = $1::text::uuid AND attempt_number = 2)`,
+		(SELECT outcome FROM parcel.job_attempts WHERE job_id = $1::text::uuid AND attempt_number = 1),
+		(SELECT outcome FROM parcel.job_attempts WHERE job_id = $1::text::uuid AND attempt_number = 2)`,
 		job.ID).Scan(&first, &second)
 	if err != nil || job.Attempts != 2 || first != queue.AttemptLeaseExpired || second != queue.AttemptSucceeded {
 		t.Fatalf("after crash: attempts=%d, outcomes=%s/%s, error=%v", job.Attempts, first, second, err)
@@ -134,10 +134,10 @@ func crashTestOptions() Options {
 
 func runCrashingWorker(t *testing.T, database string) {
 	t.Helper()
-	if !strings.HasPrefix(database, "taskforge_test_") {
+	if !strings.HasPrefix(database, "parcel_test_") {
 		t.Fatal("crash test requires an isolated fixture database")
 	}
-	cfg, err := pgxpool.ParseConfig(os.Getenv("TASKFORGE_TEST_DATABASE_URL"))
+	cfg, err := pgxpool.ParseConfig(os.Getenv("PARCEL_TEST_DATABASE_URL"))
 	if err != nil {
 		t.Fatal("invalid crash-test database configuration")
 	}

@@ -11,8 +11,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"taskforge/internal/queue"
-	"taskforge/internal/testpostgres"
+	"parcel/internal/queue"
+	"parcel/internal/testpostgres"
 )
 
 const testWorkerID = "e304f131-51de-4125-9ab9-e5b83b01cca1"
@@ -45,7 +45,7 @@ func TestClaimOrdersDueJobsAndFiltersQueues(t *testing.T) {
 	futureHigh := enqueue("reports", &high, &future)
 	otherQueue := enqueue("email", &high, &older)
 	cancelled := enqueue("reports", &high, &older)
-	if _, err := pool.Exec(ctx, `UPDATE taskforge.jobs SET status = 'cancelled',
+	if _, err := pool.Exec(ctx, `UPDATE parcel.jobs SET status = 'cancelled',
 		completed_at = statement_timestamp() WHERE id = $1::text::uuid`, cancelled.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -128,8 +128,8 @@ func TestClaimConcurrentOwnership(t *testing.T) {
 		t.Fatalf("claimed %d jobs, want %d", len(owners), jobs)
 	}
 	var matching int
-	err := pool.QueryRow(ctx, `SELECT count(*) FROM taskforge.job_attempts a
-		JOIN taskforge.jobs j ON j.id = a.job_id
+	err := pool.QueryRow(ctx, `SELECT count(*) FROM parcel.job_attempts a
+		JOIN parcel.jobs j ON j.id = a.job_id
 		WHERE a.attempt_number = 1 AND j.attempts = 1 AND a.outcome = 'running'
 			AND a.lease_token = j.lease_token AND a.worker_id = j.worker_id`).Scan(&matching)
 	if err != nil || matching != jobs {
@@ -147,7 +147,7 @@ func TestClaimRollsBackOnAttemptInsertFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `ALTER TABLE taskforge.job_attempts
+	if _, err := pool.Exec(ctx, `ALTER TABLE parcel.job_attempts
 		ADD CONSTRAINT induced_claim_failure CHECK (attempt_number > 1)`); err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func TestClaimRollsBackOnAttemptInsertFailure(t *testing.T) {
 		t.Fatalf("job changed after a failed claim: %+v, error=%v", job, err)
 	}
 	var attempts int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM taskforge.job_attempts`).Scan(&attempts); err != nil || attempts != 0 {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM parcel.job_attempts`).Scan(&attempts); err != nil || attempts != 0 {
 		t.Fatalf("attempts = %d after rollback, error=%v", attempts, err)
 	}
 }
