@@ -15,6 +15,8 @@ go test -race ./...
 
 Race tests require cgo and a supported C compiler. See [implementation progress](progress.md) for verified features and [walkthroughs](learning/README.md) for how the code works.
 
+[CI](.github/workflows/ci.yml) runs these checks, checks Go formatting, and verifies first-run and repeat migrations against a fresh PostgreSQL service.
+
 ### Local database
 
 Compose runs PostgreSQL 17.12 with a named data volume and a loopback-only port. The connection details below are local development fixtures. The migration command uses pgx v5.14.0 and Goose v3.30.2.
