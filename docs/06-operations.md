@@ -1,0 +1,49 @@
+# Operations, deployment and observability
+
+## Configuration
+Use environment variables parsed into typed structs; validate before starting. Document defaults in .env.example (dummy/local values only). Avoid leaking DATABASE_URL or API_TOKEN in errors/logs.
+
+| Variable | Suggested local default / behavior |
+|---|---|
+| DATABASE_URL | required, local Compose example |
+| HTTP_ADDR | 127.0.0.1:8080 (container override) |
+| API_TOKEN | required except explicit dev mode |
+| DEV_INSECURE | false |
+| METRICS_ADDR | 127.0.0.1:9090 (private network override) |
+| WORKER_QUEUES | default |
+| WORKER_CONCURRENCY | 8 |
+| DB_MAX_CONNS | 16 per process, tune to DB capacity |
+| DB_QUERY_TIMEOUT | 3s |
+| LEASE_TTL | 30s |
+| LEASE_RENEW_INTERVAL | 10s |
+| POLL_INTERVAL | 250ms |
+| RECOVERY_INTERVAL | 5s |
+| WORKER_HEARTBEAT_INTERVAL | 10s |
+| WORKER_STALE_AFTER | 30s |
+| RETRY_BASE / RETRY_CAP | 1s / 5m |
+| SHUTDOWN_GRACE / SHUTDOWN_CLEANUP | 30s / 5s |
+| LOG_LEVEL | info |
+
+Choose concrete dependency versions supported in the environment; pin them in go.mod, go.sum, Docker images and CI. Document exact tooling and migration command in README. Do not assume all developers have extra generators installed.
+
+## Development/deployment
+- Multi-stage Docker build, minimal non-root runtime, explicit server/worker commands.
+- Compose: PostgreSQL with named volume and healthcheck; one migration job before starting server/workers; API service, scalable worker service, optional Prometheus/Grafana profile. Configure private networking and avoid fixed container_name for workers. Only bind API to loopback on host for local usage. Use a separate container-private metrics listener.
+- Provide reproducible Makefile targets: build, fmt/check, test, test-race, test-integration, migrate, up/down, bench. Document how to run locally without Docker if feasible.
+- Pin database version and migration tool; include upgrade/backup notes. Do not reset volumes for routine runs. Document explicit destructive local reset separately.
+- One-command demo: start DB/migration/API/workers; submit deterministic example; inspect result; scale workers via Compose; induce failure/retry; kill a worker, recover and inspect attempts. Document actual commands/output after testing.
+
+## Health and logging
+Liveness indicates process running; readiness fails when DB unavailable, migrations incompatible, or draining. Use bounded DB checks. Worker readiness/liveness should reflect loop startup and draining; no dependence on instantaneous queue depth. Structured slog events: request accepted, job claimed, completed, failed, retry scheduled, lost lease, recovered, cancellation, shutdown. Log job id/type/queue, attempt, worker id, duration and correlation id where useful. Redact payload, token, credential and user-sensitive error text. No stack dumps containing secrets in API responses.
+
+## Metrics
+Use Prometheus naming conventions and units. Expose on private ops listener, not unauthenticated public API. Suggested metrics:
+- taskforge_jobs_enqueued_total, taskforge_job_attempts_total{outcome}, taskforge_jobs_recovered_total, taskforge_lease_lost_total
+- taskforge_job_execution_duration_seconds (histogram), taskforge_job_queue_wait_seconds (histogram), taskforge_http_request_duration_seconds{route,method,status_class}
+- taskforge_worker_active_jobs and capacity gauges per scrape target
+- taskforge_queue_jobs{status} and taskforge_oldest_due_job_age_seconds from bounded periodic aggregate queries (single designated API scrape or dedupe identical DB-backed gauges across replicas)
+- DB errors and poll errors counters; worker/DB connection stats if practical.
+Never use job UUID, arbitrary queue/type, token or raw URL as metric labels. Only allow bounded configured queue/type labels if explicitly justified. Distinguish attempt count from unique jobs. Document histogram buckets and dashboard queries. Avoid querying large tables directly on every scrape; cache aggregates with refresh age and errors.
+
+## Operational runbook
+Backlog: compare due pending age, worker utilization, DB pool and retry metrics; scale workers only if DB has capacity. Crash: leases expire then sweep recovers; inspect attempt history. Dead-letter: inspect safely, resolve root cause, replay with new job ID/idempotency key. DB outage: readiness 503, stop accepting work, workers back off; after recovery verify pending/recovery counts. Never manually edit lease rows while workers run without a documented repair procedure. Graceful deploy: stop claims, drain, respect orchestrator timeout > shutdown bounds. For malicious/untrusted traffic, require TLS, authentication, private network and external rate limit; review threat model before public hosting.
