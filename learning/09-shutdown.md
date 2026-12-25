@@ -14,3 +14,5 @@ active, cancelActive := context.WithCancel(context.WithoutCancel(ctx))
 `WithoutCancel` keeps contextual values while the derived context controls its own cancellation. This distinction lets a successful in-flight job finish during an ordinary shutdown. Handlers must observe cancellation to stop external work promptly.
 
 Run `go test ./internal/worker -run 'TestRunLimits|TestRunBoundsShutdown'` to exercise both a drained worker and an uncooperative handler.
+
+[cmd/worker](../cmd/worker/main.go) uses `signal.NotifyContext` to start this flow on interrupt or SIGTERM. It closes the database pool after ordinary drain. At the hard timeout the command exits immediately, so pool closure cannot extend the shutdown window.

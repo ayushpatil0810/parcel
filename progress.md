@@ -2,14 +2,14 @@
 
 Status: In progress.
 
-Current milestone: M2 — Worker runtime.
-Next action: wire the runnable worker command and verify multiple independent worker processes on PostgreSQL.
+Current milestone: M3 — Reliability.
+Next action: renew live leases, detect ownership loss, and cancel handlers that lose their lease.
 Last verified: 2026-12-25.
 
 ## Milestones
 - [x] M0 — Repository foundation
 - [x] M1 — Durable queue
-- [ ] M2 — Worker runtime
+- [x] M2 — Worker runtime
 - [ ] M3 — Reliability
 - [ ] M4 — HTTP interface
 - [ ] M5 — Operations and verification
@@ -25,6 +25,7 @@ Last verified: 2026-12-25.
 - M1 / Atomic claim. Added due-time and queue filtering, priority ordering, fresh attempt leases, and atomic attempt inserts. Walkthrough in [learning/03-atomic-claim.md](learning/03-atomic-claim.md). Commit subject `feat(storage): claim due jobs with fenced leases`.
 - M1 / Fenced completion. A live worker and token can complete or dead-letter a job. Job and attempt completion share a transaction. Walkthrough in [learning/03-atomic-claim.md](learning/03-atomic-claim.md#finishing-under-a-lease). Commit subject `feat(storage): finalize jobs with lease fencing`.
 - M2 / Worker slots and shutdown. Added a registry, fixed claim loops, handler deadlines, panic recovery, bounded polling, graceful drain, and hard cleanup timeout. Walkthroughs in [learning/04-worker-pool.md](learning/04-worker-pool.md) and [learning/09-shutdown.md](learning/09-shutdown.md). Commit subject `feat(worker): run fixed execution slots with bounded shutdown`.
+- M2 / Runnable worker. `cmd/worker` wires environment settings, a bounded pool, a fresh worker ID, a trusted `noop` handler, structured logs, and process signals. The README includes the local demonstration. Commit subject `feat(worker): add runnable PostgreSQL worker command`.
 
 ## Verification log
 - Go module and configuration. `gofmt`, `go test ./internal/config`, `go build ./...`, `go test ./...`, `go vet ./...`, and `go test -race ./...` passed. The race run used w64devkit GCC because the default MinGW GCC lacks 64-bit support.
@@ -35,6 +36,7 @@ Last verified: 2026-12-25.
 - Atomic claim. `go test -count=3 -tags=integration ./internal/storage/postgres -run TestClaim` passed. Eight concurrent claimants reserved 48 jobs with matching attempt rows each run. Future and terminal jobs stayed ineligible, and an injected attempt insert failure rolled back the job update. Build, vet, unit, race, and tagged PostgreSQL race checks passed.
 - Fenced completion. `go test -count=3 -tags=integration ./internal/storage/postgres -run TestFinish` passed. The store rejected wrong workers, tokens, and expired ownership. Success and terminal failure closed their attempts, and an injected history update failure rolled back the job update. Build, vet, unit, race, and tagged PostgreSQL race checks passed. On a fresh database `go run ./cmd/migrate` applied both versions. A disposable client enqueued, claimed, and completed one job. After `docker compose restart postgres` and a health wait, a separate client read back the same succeeded job, result, and one succeeded attempt.
 - Worker runtime. `go test -count=3 ./internal/worker` passed the slot-bound, timeout, panic, redaction, and shutdown checks. Build, vet, unit, race, and tagged PostgreSQL race checks passed.
+- Worker command. `go build -o ./bin/taskforge-worker.exe ./cmd/worker` and `go run ./cmd/migrate` passed. Two independently started worker binaries with one slot each shared a fresh database and completed 120 jobs. PostgreSQL recorded 120 successful results, 120 succeeded attempt rows, and two distinct process IDs. All jobs used one attempt. Build, vet, unit, race, and tagged PostgreSQL race checks passed.
 
 ## Decisions / deviations
 - Initial choices: PostgreSQL coordination, trusted Go handlers, HTTP producers, at-least-once attempts, finite retry budgets, per-attempt fenced leases.

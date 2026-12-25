@@ -1,0 +1,60 @@
+package config
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"taskforge/internal/queue"
+)
+
+// Worker holds the worker command's environment settings.
+type Worker struct {
+	Queues         []string
+	Concurrency    int
+	LeaseTTL       time.Duration
+	PollInterval   time.Duration
+	DrainGrace     time.Duration
+	CleanupTimeout time.Duration
+}
+
+// LoadWorker reads optional worker settings.
+func LoadWorker(lookup func(string) (string, bool)) (Worker, error) {
+	cfg := Worker{
+		Queues: []string{queue.DefaultQueue}, Concurrency: 8,
+		LeaseTTL: 30 * time.Second, PollInterval: 250 * time.Millisecond,
+		DrainGrace: 30 * time.Second, CleanupTimeout: 5 * time.Second,
+	}
+	if value, ok := lookup("WORKER_QUEUES"); ok {
+		cfg.Queues = strings.Split(value, ",")
+		for i := range cfg.Queues {
+			cfg.Queues[i] = strings.TrimSpace(cfg.Queues[i])
+		}
+	}
+	if value, ok := lookup("WORKER_CONCURRENCY"); ok {
+		count, err := strconv.Atoi(value)
+		if err != nil || count < 1 || count > 256 {
+			return Worker{}, fmt.Errorf("WORKER_CONCURRENCY must be an integer between 1 and 256")
+		}
+		cfg.Concurrency = count
+	}
+	for _, setting := range []struct {
+		key    string
+		target *time.Duration
+	}{
+		{"LEASE_TTL", &cfg.LeaseTTL},
+		{"POLL_INTERVAL", &cfg.PollInterval},
+		{"SHUTDOWN_GRACE", &cfg.DrainGrace},
+		{"SHUTDOWN_CLEANUP", &cfg.CleanupTimeout},
+	} {
+		if value, ok := lookup(setting.key); ok {
+			duration, err := time.ParseDuration(value)
+			if err != nil || duration <= 0 {
+				return Worker{}, fmt.Errorf("%s must be a positive duration", setting.key)
+			}
+			*setting.target = duration
+		}
+	}
+	return cfg, nil
+}

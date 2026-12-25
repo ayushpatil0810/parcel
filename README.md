@@ -31,6 +31,23 @@ In PowerShell, set the environment variable with `$env:DATABASE_URL = 'postgres:
 
 Run migrations explicitly before starting the service. The command applies pending versions and reports how many it ran. You can rerun it to check that the database is current. Use `docker compose down` to stop the database and retain its volume.
 
+### Local worker
+
+Start PostgreSQL, run migrations, and set `DATABASE_URL` as above. Run the worker in its own terminal.
+
+```sh
+go run ./cmd/worker
+```
+
+In another terminal, seed a local-only fixture and inspect its status.
+
+```sh
+docker compose exec -T postgres psql -U taskforge -d taskforge -c "INSERT INTO taskforge.jobs (type, payload) VALUES ('noop', '{}') RETURNING id;"
+docker compose exec -T postgres psql -U taskforge -d taskforge -c "SELECT id, status, attempts, result FROM taskforge.jobs WHERE type = 'noop' ORDER BY created_at DESC LIMIT 5;"
+```
+
+The trusted `noop` handler returns `{"ok": true}`. You can run another worker process against the same database. Set `WORKER_CONCURRENCY` and the comma-separated `WORKER_QUEUES` per process. The [environment example](.env.example) includes polling, lease, and shutdown defaults.
+
 ### PostgreSQL integration tests
 
 Use a dedicated PostgreSQL test instance with a `CREATEDB` role. The tests create and remove individually named databases on that instance and fail if their database URL is missing.
