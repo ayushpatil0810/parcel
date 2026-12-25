@@ -62,10 +62,20 @@ In PowerShell, set `$env:DEV_INSECURE = 'true'` before `go run ./cmd/server`. Fo
 curl -i -H 'Content-Type: application/json' \
   -d '{"type":"noop","payload":{},"idempotency_key":"local-noop-1"}' \
   http://127.0.0.1:8080/api/v1/jobs
-curl http://127.0.0.1:8080/api/v1/jobs/<id>
+curl "http://127.0.0.1:8080/api/v1/jobs/$JOB_ID"
 ```
 
-Replace `<id>` with the returned job ID. Bearer-authenticated requests also include `Authorization: Bearer $API_TOKEN`. See the [OpenAPI contract](docs/openapi.yaml) for implemented routes.
+Set `JOB_ID` to the returned job ID. Bearer-authenticated requests also include `Authorization: Bearer $API_TOKEN`. See the [OpenAPI contract](docs/openapi.yaml) for routes, filters, and response schemas.
+
+Run an API and worker, then submit a report with a producer example. The TypeScript example uses Node.js 24. Each command takes an idempotency key and reads `TASKFORGE_URL` and `API_TOKEN` from the environment.
+
+```sh
+go run ./examples local-report-go
+node examples/submit.ts local-report-ts
+python examples/submit.py local-report-py
+```
+
+Use the same key when repeating a request after a transient failure. The examples report an idempotency conflict if the key belongs to different input. Inspect the new job to see the report result `{"report_id":"sample","count":3,"total":16}`.
 
 ### PostgreSQL integration tests
 

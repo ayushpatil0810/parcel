@@ -32,6 +32,7 @@ paths:
       operationId: submitJob
       requestBody:
         required: true
+        description: Request body can occupy at most 256 KiB
         content:
           application/json:
             schema: {$ref: '#/components/schemas/Submission'}
@@ -107,6 +108,7 @@ paths:
       operationId: replayJob
       requestBody:
         required: true
+        description: Request body can occupy at most 256 KiB
         content:
           application/json:
             schema:
@@ -190,6 +192,10 @@ paths:
         '500': {$ref: '#/components/responses/Error'}
         '503': {$ref: '#/components/responses/Error'}
 components:
+  headers:
+    RequestID:
+      description: Request correlation identifier
+      schema: {type: string, format: uuid}
   securitySchemes:
     bearerAuth:
       type: http
@@ -212,12 +218,15 @@ components:
   responses:
     Job:
       description: Job returned
+      headers:
+        X-Request-ID: {$ref: '#/components/headers/RequestID'}
       content:
         application/json:
           schema: {$ref: '#/components/schemas/JobDetail'}
     CreatedJob:
       description: Job created
       headers:
+        X-Request-ID: {$ref: '#/components/headers/RequestID'}
         Location:
           schema: {type: string, format: uri-reference}
       content:
@@ -225,6 +234,8 @@ components:
           schema: {$ref: '#/components/schemas/JobDetail'}
     Error:
       description: Request failed
+      headers:
+        X-Request-ID: {$ref: '#/components/headers/RequestID'}
       content:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}

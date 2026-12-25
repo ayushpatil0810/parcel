@@ -52,6 +52,9 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	if err := registry.Register("noop", noop); err != nil {
 		return err
 	}
+	if err := registry.Register("generate_report", generateReport); err != nil {
+		return err
+	}
 
 	pool, err := postgres.OpenPool(ctx, db.URL, db.MaxConns, db.QueryTimeout)
 	if err != nil {

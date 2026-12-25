@@ -22,3 +22,7 @@ With the [integration database](../README.md#postgresql-integration-tests), run 
 [The page handlers](../internal/api/pages.go) accept at most 100 items and return `next_cursor` only when another row exists. Job and worker cursors encode a timestamp and UUID, so records with equal timestamps still have a stable order. Attempt pages advance by attempt number. Queue pages advance by queue name. Job summaries omit payload and result, and attempt views omit lease tokens. Worker liveness uses the database clock and `WORKER_STALE_AFTER`.
 
 Run `go test -count=1 -tags=integration ./internal/api -run TestHTTPLists` to exercise filters, ordering, page boundaries, and invalid cursors.
+
+## Running through a worker
+
+The [Go](../examples/submit.go), [TypeScript](../examples/submit.ts), and [Python](../examples/submit.py) producers submit the same report with caller-supplied keys. [generateReport](../cmd/worker/report.go) validates the payload and returns a deterministic count and sum. The worker's fenced completion stores that JSON, which the detail endpoint returns. Follow the [HTTP setup](../README.md#local-http-api) and run `go run ./examples local-report-go` with a local worker running.
