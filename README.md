@@ -31,6 +31,16 @@ In PowerShell, set the environment variable with `$env:DATABASE_URL = 'postgres:
 
 Run migrations explicitly before starting the service. The command applies pending versions and reports how many it ran. You can rerun it to check that the database is current. Use `docker compose down` to stop the database and retain its volume.
 
+### PostgreSQL integration tests
+
+Use a dedicated PostgreSQL test instance with a `CREATEDB` role. The tests create and remove individually named databases on that instance and fail if their database URL is missing.
+
+```sh
+TASKFORGE_TEST_DATABASE_URL="$DATABASE_URL" go test -count=1 -tags=integration ./...
+```
+
+In PowerShell, set `$env:TASKFORGE_TEST_DATABASE_URL = $env:DATABASE_URL` before running the Go command. Add `-race` when a supported C compiler is available.
+
 ## Specification map
 - [AGENTS.md](AGENTS.md): mandatory agent workflow, quality standards, Git rules.
 - [Product scope](docs/01-product.md): goals, scope, feature tiers.

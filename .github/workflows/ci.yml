@@ -45,7 +45,7 @@ jobs:
       - run: go test ./...
       - run: go test -race ./...
       - run: go build ./...
-      - name: Verify migrations
+      - name: Verify PostgreSQL migrations and integration tests
         shell: bash
         env:
           DATABASE_URL: postgres://taskforge:taskforge_local@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/taskforge?sslmode=disable
@@ -54,3 +54,4 @@ jobs:
           grep -Eq 'applied=[1-9][0-9]*$' "$RUNNER_TEMP/migrate-first.log"
           go run ./cmd/migrate 2>&1 | tee "$RUNNER_TEMP/migrate-repeat.log"
           grep -Eq 'applied=0$' "$RUNNER_TEMP/migrate-repeat.log"
+          TASKFORGE_TEST_DATABASE_URL="$DATABASE_URL" go test -race -count=1 -tags=integration ./...
