@@ -2,6 +2,20 @@
 
 TaskForge is a durable, PostgreSQL-backed job execution service written in Go. It accepts jobs over HTTP and processes them with independently deployable, horizontally scalable workers. Its design prioritizes correctness, bounded concurrency, observability, and predictable recovery from failures.
 
+- Named queues, scheduled execution, priorities, and submission idempotency.
+- Fixed worker slots, atomic claims, renewable leases, and durable attempt history.
+- Delayed retries, dead-letter replay, cooperative cancellation, and crash recovery.
+- Job, attempt, queue, and worker inspection through the authenticated [HTTP API](docs/openapi.yaml).
+- Schema-aware readiness, structured logs, and private Prometheus metrics.
+
+```mermaid
+flowchart LR
+  Producer -->|Submit and inspect| API
+  API <-->|Durable job state| PostgreSQL
+  Worker <-->|Claim, renew, recover, finalize| PostgreSQL
+  Worker -->|Execute| Handler[Trusted Go handler]
+```
+
 ## Quick start
 
 Run from a fresh checkout with Docker Compose.
@@ -36,7 +50,16 @@ Race tests require cgo and a supported C compiler. See [implementation progress]
 
 [CI](.github/workflows/ci.yml) runs these checks, checks Go formatting, and verifies first-run and repeat migrations against a fresh PostgreSQL service.
 
-GNU Make with a POSIX shell provides `build`, `fmt`, `fmt-check`, `test`, `test-race`, `test-integration`, `migrate`, `up`, and `down` targets.
+GNU Make with a POSIX shell provides `build`, `fmt`, `fmt-check`, `test`, `test-race`, `test-integration`, `migrate`, `up`, `down`, and `bench` targets.
+
+## Operating limits
+
+- TaskForge runs at-least-once attempts within a finite budget. Handlers that write to external systems need their own idempotency.
+- PostgreSQL is the coordination point and a failure domain.
+- Cancellation depends on handler cooperation. Strict priorities can starve lower-priority jobs.
+- Jobs and history persist until an operator applies an explicit retention policy.
+
+See the [deployment and recovery runbook](docs/06-operations.md) and [benchmark report](benchmarks/README.md) for commands and verification evidence.
 
 ### Local database
 

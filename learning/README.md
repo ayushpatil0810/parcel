@@ -1,6 +1,6 @@
 # Implementation walkthroughs
 
-These short notes are a companion to the actual source. Each topic starts as a pending implementation guide. As the agent completes each slice, it must replace the pending status with a crisp explanation of the real code, including links or repository-relative paths, actual symbols, one short flow/example, errors or failure behavior, and a test command that actually works. Add new files for meaningful features that are not covered. Keep the index current.
+These short notes accompany the source and link each feature to the relevant code, execution flow, and verification command. See [progress.md](../progress.md) for the implementation and verification record.
 
 Suggested reading order:
 1. [Go project and configuration](01-foundation.md)
@@ -23,4 +23,4 @@ Suggested reading order:
 - **When it fails:** what happens and why.
 - **Try it:** one verified test or demo command.
 
-Aim for 150–400 words, less if enough. No generic language tutorial, large code dumps, or fabricated symbols. All initial files are explicitly pending.
+Aim for 150–400 words. Keep each walkthrough focused on its running code and a verified command.

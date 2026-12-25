@@ -1,9 +1,9 @@
 # Implementation progress
 
-Status: In progress.
+Status: Core release gates verified through M6.
 
-Current milestone: M6 — Performance and release evidence.
-Next action: record the repeated worker matrix and high-volume workload, then publish reconciled release evidence.
+Current milestone: M6 — Performance and release evidence verified.
+Next action: M7 is deferred pending a separately scoped enhancement.
 Last verified: 2026-12-25.
 
 ## Milestones
@@ -13,7 +13,7 @@ Last verified: 2026-12-25.
 - [x] M3 — Reliability
 - [x] M4 — HTTP interface
 - [x] M5 — Operations and verification
-- [ ] M6 — Performance and release evidence
+- [x] M6 — Performance and release evidence
 - [ ] M7 — Optional enhancements (deferred; not part of core release gate)
 
 ## Completed slices
@@ -42,6 +42,7 @@ Last verified: 2026-12-25.
 - M5 / Deployment automation. Added isolated deployment and failure drills to the Compose CI job. Walkthrough in [learning/11-testing.md](learning/11-testing.md#deployment-checks). Commit subject `test(ops): automate Compose deployment and failure drills`.
 - M6 / Benchmark instrumentation. Added the opt-in fixed loopback report source, process CPU and memory metrics, handler dispatch timing, and crash drill timing. Walkthrough in [learning/11-testing.md](learning/11-testing.md#measuring-execution). Commit subject `feat(bench): instrument fixed-source I/O and dispatch timing`.
 - M6 / Benchmark harness. Added a reproducible runner for authenticated submissions, independent worker processes, isolated databases, and per-trial measurements. Walkthrough in [learning/11-testing.md](learning/11-testing.md#measuring-execution). Commit subject `feat(bench): add reproducible workload harness`.
+- M6 / Release evidence. Published raw run records, a controlled I/O fixture comparison, the claim plan, recovery timing, and the quick-start and operating limits. Walkthrough in [learning/11-testing.md](learning/11-testing.md#measuring-execution). Commit subject `docs(release): record benchmarks and verified core release gates`.
 
 ## Verification log
 - Go module and configuration. `gofmt`, `go test ./internal/config`, `go build ./...`, `go test ./...`, `go vet ./...`, and `go test -race ./...` passed. The race run used w64devkit GCC because the default MinGW GCC lacks 64-bit support.
@@ -70,6 +71,8 @@ Last verified: 2026-12-25.
 - Fresh clone. `git clone --no-hardlinks -c core.autocrlf=false -- . ./bin/fresh-deployment-verify` followed by `python scripts/compose_smoke.py` passed all deployment and recovery checks. `git status --short --branch` showed a clean clone before and after the drill. Commit subject `docs(ops): record fresh-clone deployment verification`.
 - Benchmark instrumentation. `go test ./cmd/worker ./internal/observability -run 'TestConfiguredReportSource|TestMetrics'` verified fixed loopback fetching and dispatch exposition. Build, vet, unit, race, and tagged PostgreSQL race checks passed.
 - Benchmark harness. `python benchmarks/run.py --jobs 20 --repeat 1 --scenarios 1x1` ran both workloads. Each run reconciled 20 submissions, 20 terminal successes, and 20 attempts, with CPU, RSS, and connection samples collected. The timed Compose drill passed and observed recovery in 7.487 seconds from the kill command to the recovered job's succeeded status.
+- Release workloads. The 36-trial matrix reconciled 18,000 terminal successes and 18,062 attempts. The 100,000-job no-op run reconciled 100,000 successes and attempts in 49.052 seconds. Nine high-concurrency fixed I/O trials with fixture backlog 128 completed 4,500 jobs in 4,500 attempts. The isolated `benchmarks/claim_plan.sql` fixture used `jobs_claim_idx` and rolled back its data. See the [benchmark report](benchmarks/README.md) and its linked raw records.
+- Release verification. Go 1.27.4 on Windows and Linux passed build, vet, unit, race, and tagged PostgreSQL race tests. Linux also passed formatting and OpenAPI validation, and actionlint passed the workflow. The README's Compose quick start and curl commands succeeded on a fresh deployment. The timed Compose drill passed scale, retry, crash recovery, drain, PostgreSQL outage, persisted data, and private metrics checks.
 
 ## Decisions / deviations
 - Initial choices: PostgreSQL coordination, trusted Go handlers, HTTP producers, at-least-once attempts, finite retry budgets, per-attempt fenced leases.

@@ -1,0 +1,49 @@
+{
+  "recorded_at_utc": "2026-12-25T11:50:28.292996+00:00",
+  "host_os": "Windows-11-10.0.26300-SP0",
+  "host_cpu_count": 16,
+  "python": "3.14.7",
+  "go": "go version go1.27.4 windows/amd64",
+  "postgres": {
+    "fsync": "on",
+    "max_connections": "100",
+    "server_version": "17.12 (Debian 17.12-1.pgdg12+1)",
+    "shared_buffers": "16384",
+    "synchronous_commit": "on"
+  },
+  "producer_concurrency": 8,
+  "queue_poll_seconds": 0.05,
+  "io_fixture_delay_seconds": 0.005,
+  "max_db_connections_per_service": 8,
+  "runs": [
+    {
+      "workload": "noop",
+      "workers": 4,
+      "slots_per_worker": 8,
+      "repeat": 1,
+      "queue_payload_bytes": 2,
+      "enqueue_seconds": 49.00506460000179,
+      "end_to_end_seconds": 49.05212490000122,
+      "enqueue_ms": {
+        "p50": 3.703400001541013,
+        "p95": 5.309600001055514,
+        "p99": 6.442099998821504
+      },
+      "enqueue_request_retries": 0,
+      "terminal_per_second": 2038.6476672287345,
+      "attempts_per_second": 2038.6476672287345,
+      "mean_dispatch_ms": 0.017009083999999994,
+      "mean_queue_wait_ms": 2.90414328,
+      "service_cpu_seconds": 103.546875,
+      "service_rss_bytes": 212418560,
+      "db_connections_at_finish": 40,
+      "db_errors": 0,
+      "jobs": 100000,
+      "succeeded": 100000,
+      "dead_letter": 0,
+      "cancelled": 0,
+      "attempts": 100000,
+      "retries": 0
+    }
+  ]
+}

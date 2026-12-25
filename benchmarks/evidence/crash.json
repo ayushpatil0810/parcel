@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "command": "python scripts/compose_smoke.py",
+  "lease_ttl_seconds": 4,
+  "renew_interval_seconds": 1,
+  "recovery_interval_seconds": 0.25,
+  "report_handler_delay_ms": 3500,
+  "kill_command_to_observed_completion_seconds": 7.487,
+  "attempt_outcomes": ["lease_expired", "succeeded"],
+  "replacement_worker_id_differs": true
+}

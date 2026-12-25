@@ -30,3 +30,5 @@ The fixed-source [report handler](../cmd/worker/report_source.go) can run a netw
 Run `go test ./cmd/worker -run TestConfiguredReportSource` to verify the fixed-source handler.
 
 [benchmarks/run.py](../benchmarks/run.py) starts independent API and worker processes for each trial against a fresh database. It measures submission wall time at the producer and records when all submitted jobs reach terminal states. It then reconciles job and attempt counts in PostgreSQL and samples the private process metrics. Run `python benchmarks/run.py --jobs 100 --repeat 1 --scenarios 1x1` for a short trial.
+
+The [benchmark report](../benchmarks/README.md) records the 36-trial matrix, sustained 100,000-job run, and fixed I/O backlog experiment. [benchmarks/claim_plan.sql](../benchmarks/claim_plan.sql) measures the claim candidate query inside a transaction that rolls back its fixture rows.

@@ -97,6 +97,12 @@ class ReportFixture(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
+class ReportServer(ThreadingHTTPServer):
+    def __init__(self, backlog):
+        self.request_queue_size = backlog
+        super().__init__(("127.0.0.1", 0), ReportFixture)
+
+
 def request(url, token=None, payload=None):
     headers = {}
     if token:
@@ -294,6 +300,7 @@ def main():
     parser.add_argument("--repeat", type=int, default=3)
     parser.add_argument("--scenarios", default=SCENARIOS)
     parser.add_argument("--workload", choices=["both", "noop", "fetch_report"], default="both")
+    parser.add_argument("--fixture-backlog", type=int, default=5)
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     try:
@@ -304,10 +311,12 @@ def main():
         parser.error("scenarios must be workerxslots pairs, with up to 8 workers and 32 slots each")
     if not 1 <= args.jobs <= 100000 or not 1 <= args.repeat <= 10:
         parser.error("jobs must be 1 to 100000 and repeat must be 1 to 10")
+    if not 1 <= args.fixture_backlog <= 512:
+        parser.error("fixture backlog must be 1 to 512")
 
     output = args.output or ROOT / "bin" / f"benchmark-{uuid4().hex[:10]}.json"
     output.parent.mkdir(parents=True, exist_ok=True)
-    with output.open("x", encoding="utf-8") as report, tempfile.TemporaryDirectory(prefix="taskforge-bench-") as build:
+    with output.open("x", encoding="utf-8", newline="\n") as report, tempfile.TemporaryDirectory(prefix="taskforge-bench-") as build:
         suffix = ".exe" if os.name == "nt" else ""
         binaries = {name: Path(build) / (name + suffix) for name in ("server", "worker", "migrate")}
         run("go", "build", "-o", build, "./cmd/server", "./cmd/worker", "./cmd/migrate")
@@ -327,10 +336,11 @@ def main():
                 "go": run("go", "version", capture=True), "postgres": settings,
                 "producer_concurrency": PRODUCERS, "queue_poll_seconds": QUEUE_POLL_SECONDS,
                 "io_fixture_delay_seconds": FIXTURE_DELAY_SECONDS, "max_db_connections_per_service": 8,
+                "io_fixture_backlog": args.fixture_backlog,
                 "runs": [],
             }
             workloads = ("noop", "fetch_report") if args.workload == "both" else (args.workload,)
-            with ThreadingHTTPServer(("127.0.0.1", 0), ReportFixture) as fixture:
+            with ReportServer(args.fixture_backlog) as fixture:
                 thread = threading.Thread(target=fixture.serve_forever, daemon=True)
                 thread.start()
                 source = f"http://127.0.0.1:{fixture.server_port}/report"

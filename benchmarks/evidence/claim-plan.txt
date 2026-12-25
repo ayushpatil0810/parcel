@@ -1,0 +1,31 @@
+BEGIN
+DO
+INSERT 0 20000
+INSERT 0 200
+INSERT 0 100
+ANALYZE
+                                                                  QUERY PLAN
+----------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=368.02..368.04 rows=1 width=42) (actual time=0.136..0.138 rows=1 loops=1)
+   Buffers: shared hit=9
+   ->  LockRows  (cost=368.02..369.26 rows=99 width=42) (actual time=0.135..0.136 rows=1 loops=1)
+         Buffers: shared hit=9
+         ->  Sort  (cost=368.02..368.27 rows=99 width=42) (actual time=0.131..0.132 rows=1 loops=1)
+               Sort Key: priority DESC, run_at, created_at, id
+               Sort Method: quicksort  Memory: 37kB
+               Buffers: shared hit=8
+               ->  Bitmap Heap Scan on jobs  (cost=23.29..367.53 rows=99 width=42) (actual time=0.033..0.067 rows=200 loops=1)
+                     Recheck Cond: ((queue = ANY ('{default}'::text[])) AND (run_at <= statement_timestamp()) AND (status = 'pending'::text))
+                     Filter: ((cancel_requested_at IS NULL) AND (attempts < max_attempts))
+                     Heap Blocks: exact=4
+                     Buffers: shared hit=8
+                     ->  Bitmap Index Scan on jobs_claim_idx  (cost=0.00..23.27 rows=297 width=0) (actual time=0.023..0.024 rows=200 loops=1)
+                           Index Cond: ((queue = ANY ('{default}'::text[])) AND (run_at <= statement_timestamp()))
+                           Buffers: shared hit=4
+ Planning:
+   Buffers: shared hit=101
+ Planning Time: 0.250 ms
+ Execution Time: 0.156 ms
+(20 rows)
+
+ROLLBACK
