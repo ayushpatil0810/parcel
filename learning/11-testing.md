@@ -20,3 +20,5 @@ Run `go test ./...` for the unit checks. Follow the [PostgreSQL integration setu
 [scripts/compose_smoke.py](../scripts/compose_smoke.py) creates an isolated Compose project with two workers. It drives the public API while stopping and replacing service processes. Checks poll bounded conditions, such as a job becoming running before its worker is killed. The script checks that the replacement's attempt follows the expired one and that a graceful stop finishes a job in its original attempt.
 
 Run `python scripts/compose_smoke.py`. CI runs the script in its separate Compose job and validates OpenAPI in the Go verification job.
+
+The fresh-clone run is recorded in [progress.md](../progress.md). It verified the full script from committed sources with a new Compose database and left the checkout clean.

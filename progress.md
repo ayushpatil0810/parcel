@@ -2,8 +2,8 @@
 
 Status: In progress.
 
-Current milestone: M5 — Operations and verification.
-Next action: rerun the complete deployment and failure drills from a fresh local Git clone.
+Current milestone: M6 — Performance and release evidence.
+Next action: implement a reproducible benchmark harness for lightweight and fixed local I/O workloads.
 Last verified: 2026-12-25.
 
 ## Milestones
@@ -12,7 +12,7 @@ Last verified: 2026-12-25.
 - [x] M2 — Worker runtime
 - [x] M3 — Reliability
 - [x] M4 — HTTP interface
-- [ ] M5 — Operations and verification
+- [x] M5 — Operations and verification
 - [ ] M6 — Performance and release evidence
 - [ ] M7 — Optional enhancements (deferred; not part of core release gate)
 
@@ -65,6 +65,7 @@ Last verified: 2026-12-25.
 - Prometheus metrics. `go test -race ./internal/observability -run TestMetrics` parsed the scrape with the Prometheus parser, checked fixed labels and sample values, and verified registry exposition. `go test -count=1 -tags=integration ./internal/storage/postgres -run TestBacklog` verified counts and oldest due age on PostgreSQL. Build, vet, unit, race, PostgreSQL race, and OpenAPI checks passed.
 - Container deployment. `docker compose config --quiet` and `docker compose up -d --build --wait --scale worker=2` passed for an isolated project. The migration exited zero before healthy API and worker checks. Image inspection returned UID and GID 65532. A quick-start job succeeded, two workers registered, and metrics were available on the private listener. Go build, vet, unit, race, PostgreSQL race, and `make fmt-check build` passed.
 - Deployment automation. `python scripts/compose_smoke.py` passed from the working tree. Two workers completed 12 jobs with one attempt each. A timed-out job retried and exhausted a two-attempt budget, another job recovered after a killed worker, and an active attempt finished during drain. PostgreSQL outage kept liveness 200, returned readiness and submission 503, and preserved completed data after restart. Private metrics and log redaction passed. Actionlint, OpenAPI validation, Compose config, and the full Go and PostgreSQL checks passed.
+- Fresh clone. `git clone --no-hardlinks -c core.autocrlf=false -- . ./bin/fresh-deployment-verify` followed by `python scripts/compose_smoke.py` passed all deployment and recovery checks. `git status --short --branch` showed a clean clone before and after the drill. Commit subject `docs(ops): record fresh-clone deployment verification`.
 
 ## Decisions / deviations
 - Initial choices: PostgreSQL coordination, trusted Go handlers, HTTP producers, at-least-once attempts, finite retry budgets, per-attempt fenced leases.
