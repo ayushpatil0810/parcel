@@ -1,4 +1,4 @@
-.PHONY: build fmt fmt-check test test-race test-integration migrate up down
+.PHONY: build fmt fmt-check test test-race test-integration migrate up down bench
 
 build:
 	go build ./...
@@ -26,3 +26,6 @@ up:
 
 down:
 	docker compose down
+
+bench:
+	python benchmarks/run.py

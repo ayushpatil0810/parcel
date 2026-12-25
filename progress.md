@@ -3,7 +3,7 @@
 Status: In progress.
 
 Current milestone: M6 — Performance and release evidence.
-Next action: drive and record the no-op and fixed local I/O benchmark matrix with fresh databases and real worker processes.
+Next action: record the repeated worker matrix and high-volume workload, then publish reconciled release evidence.
 Last verified: 2026-12-25.
 
 ## Milestones
@@ -41,6 +41,7 @@ Last verified: 2026-12-25.
 - M5 / Container deployment. Added a pinned multi-stage image, loopback health probes, a migration-first Compose stack, and Makefile development targets. Walkthrough in [learning/10-observability.md](learning/10-observability.md#starting-the-container-stack). Commit subject `feat(ops): package the non-root Compose stack`.
 - M5 / Deployment automation. Added isolated deployment and failure drills to the Compose CI job. Walkthrough in [learning/11-testing.md](learning/11-testing.md#deployment-checks). Commit subject `test(ops): automate Compose deployment and failure drills`.
 - M6 / Benchmark instrumentation. Added the opt-in fixed loopback report source, process CPU and memory metrics, handler dispatch timing, and crash drill timing. Walkthrough in [learning/11-testing.md](learning/11-testing.md#measuring-execution). Commit subject `feat(bench): instrument fixed-source I/O and dispatch timing`.
+- M6 / Benchmark harness. Added a reproducible runner for authenticated submissions, independent worker processes, isolated databases, and per-trial measurements. Walkthrough in [learning/11-testing.md](learning/11-testing.md#measuring-execution). Commit subject `feat(bench): add reproducible workload harness`.
 
 ## Verification log
 - Go module and configuration. `gofmt`, `go test ./internal/config`, `go build ./...`, `go test ./...`, `go vet ./...`, and `go test -race ./...` passed. The race run used w64devkit GCC because the default MinGW GCC lacks 64-bit support.
@@ -68,6 +69,7 @@ Last verified: 2026-12-25.
 - Deployment automation. `python scripts/compose_smoke.py` passed from the working tree. Two workers completed 12 jobs with one attempt each. A timed-out job retried and exhausted a two-attempt budget, another job recovered after a killed worker, and an active attempt finished during drain. PostgreSQL outage kept liveness 200, returned readiness and submission 503, and preserved completed data after restart. Private metrics and log redaction passed. Actionlint, OpenAPI validation, Compose config, and the full Go and PostgreSQL checks passed.
 - Fresh clone. `git clone --no-hardlinks -c core.autocrlf=false -- . ./bin/fresh-deployment-verify` followed by `python scripts/compose_smoke.py` passed all deployment and recovery checks. `git status --short --branch` showed a clean clone before and after the drill. Commit subject `docs(ops): record fresh-clone deployment verification`.
 - Benchmark instrumentation. `go test ./cmd/worker ./internal/observability -run 'TestConfiguredReportSource|TestMetrics'` verified fixed loopback fetching and dispatch exposition. Build, vet, unit, race, and tagged PostgreSQL race checks passed.
+- Benchmark harness. `python benchmarks/run.py --jobs 20 --repeat 1 --scenarios 1x1` ran both workloads. Each run reconciled 20 submissions, 20 terminal successes, and 20 attempts, with CPU, RSS, and connection samples collected. The timed Compose drill passed and observed recovery in 7.487 seconds from the kill command to the recovered job's succeeded status.
 
 ## Decisions / deviations
 - Initial choices: PostgreSQL coordination, trusted Go handlers, HTTP producers, at-least-once attempts, finite retry budgets, per-attempt fenced leases.

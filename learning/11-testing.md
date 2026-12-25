@@ -28,3 +28,5 @@ The fresh-clone run is recorded in [progress.md](../progress.md). It verified th
 The fixed-source [report handler](../cmd/worker/report_source.go) can run a network-bound job against a configured loopback fixture. It uses the job context for its GET request and bounds the response. [The metrics registry](../internal/observability/metrics.go) exposes CPU and memory counters where supported and records the interval from a returned claim to handler dispatch. The deployment drill also times the interval from issuing the worker kill to observing the recovered job succeed.
 
 Run `go test ./cmd/worker -run TestConfiguredReportSource` to verify the fixed-source handler.
+
+[benchmarks/run.py](../benchmarks/run.py) starts independent API and worker processes for each trial against a fresh database. It measures submission wall time at the producer and records when all submitted jobs reach terminal states. It then reconciles job and attempt counts in PostgreSQL and samples the private process metrics. Run `python benchmarks/run.py --jobs 100 --repeat 1 --scenarios 1x1` for a short trial.
